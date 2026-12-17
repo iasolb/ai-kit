@@ -56,6 +56,7 @@ def parse_writes(raw: str) -> frozenset[str]:
     on a file the scope pass deletes.
     """
     import re
+
     return frozenset(t for t in re.split(r"[,;\s]+", raw or "") if t.strip())
 
 
@@ -91,15 +92,20 @@ def is_inside(path: str, declared: frozenset[str]) -> bool:
 def changed_paths(worktree: Path, base: str) -> list[str] | None:
     r = subprocess.run(
         ["git", "-C", str(worktree), "diff", "--name-only", f"{base}...HEAD"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     if r.returncode != 0:
         return None
     return [p for p in r.stdout.splitlines() if p.strip()]
 
 
-def check(worktree: Path, order_text: str, base: str = "origin/windows",
-          declared: frozenset[str] | None = None):
+def check(
+    worktree: Path,
+    order_text: str,
+    base: str = "origin/windows",
+    declared: frozenset[str] | None = None,
+):
     """Return (code, changed, offenders). Never raises on a bad lane.
 
     `declared` lets a caller that ALREADY HAS the write set pass it straight
@@ -136,37 +142,59 @@ def _self_test() -> int:
     want("an undeclared file is outside", not is_inside("tools/pc.py", d))
     # THE NEAR MISS. A prefix match would call this confined, and a backup file
     # beside a declared one is what a wandering driver actually leaves behind.
-    want("a name that merely STARTS WITH a declared file is outside",
-         not is_inside("tools/go.py.bak", d))
-    want("a directory declaration covers what is beneath it",
-         is_inside("automation/workflows/beat.json", frozenset({"automation/workflows/"})))
-    want("and does not cover a sibling directory",
-         not is_inside("automation/other/x.json", frozenset({"automation/workflows/"})))
+    want(
+        "a name that merely STARTS WITH a declared file is outside",
+        not is_inside("tools/go.py.bak", d),
+    )
+    want(
+        "a directory declaration covers what is beneath it",
+        is_inside(
+            "automation/workflows/beat.json", frozenset({"automation/workflows/"})
+        ),
+    )
+    want(
+        "and does not cover a sibling directory",
+        not is_inside("automation/other/x.json", frozenset({"automation/workflows/"})),
+    )
     want("a glob matches", is_inside("docs/a.md", frozenset({"docs/*.md"})))
 
     fm = "---\nstatus: pending\nwrites: tools/go.py, tools/lane-scope.py\n---\nbody\n"
-    want("the declared set is read out of the order's frontmatter",
-         declared_writes(fm) == d)
-    want("an order with no write set declares nothing, rather than everything",
-         declared_writes("---\nstatus: pending\n---\n") == frozenset())
+    want(
+        "the declared set is read out of the order's frontmatter",
+        declared_writes(fm) == d,
+    )
+    want(
+        "an order with no write set declares nothing, rather than everything",
+        declared_writes("---\nstatus: pending\n---\n") == frozenset(),
+    )
 
     # THE FOUR STATES ARE DISTINCT. This is the whole point of the file: a
     # caller must be able to tell 'clean' from 'could not look'.
-    want("the four exit codes are four different numbers",
-         len({CONFINED, ESCAPED, UNDECLARED, UNREADABLE}) == 4)
-    want("an order declaring nothing reports undeclared, never confined",
-         check(Path("/nonexistent"), "---\nstatus: pending\n---\n")[0] == UNDECLARED)
-    want("an unreadable worktree reports unreadable, never confined",
-         check(Path("/nonexistent"), fm)[0] == UNREADABLE)
+    want(
+        "the four exit codes are four different numbers",
+        len({CONFINED, ESCAPED, UNDECLARED, UNREADABLE}) == 4,
+    )
+    want(
+        "an order declaring nothing reports undeclared, never confined",
+        check(Path("/nonexistent"), "---\nstatus: pending\n---\n")[0] == UNDECLARED,
+    )
+    want(
+        "an unreadable worktree reports unreadable, never confined",
+        check(Path("/nonexistent"), fm)[0] == UNREADABLE,
+    )
 
     # A CALLER MAY HAND THE WRITE SET STRAIGHT IN. The landing step reads an
     # archived order's writes out of the store as paths, and the alternative was
     # synthesising a fake `writes:` line for this function to re-parse.
-    want("an explicitly passed write set is used instead of the order text",
-         check(Path("/nonexistent"), "---\nstatus: pending\n---\n",
-               declared=d)[0] == UNREADABLE)
-    want("and an explicitly EMPTY set still reports undeclared, never confined",
-         check(Path("/nonexistent"), fm, declared=frozenset())[0] == UNDECLARED)
+    want(
+        "an explicitly passed write set is used instead of the order text",
+        check(Path("/nonexistent"), "---\nstatus: pending\n---\n", declared=d)[0]
+        == UNREADABLE,
+    )
+    want(
+        "and an explicitly EMPTY set still reports undeclared, never confined",
+        check(Path("/nonexistent"), fm, declared=frozenset())[0] == UNDECLARED,
+    )
 
     print(f"\npassed: {len(fails)} failure(s)")
     return 1 if fails else 0
@@ -184,8 +212,10 @@ def main() -> int:
     if a.self_test:
         return _self_test()
     if not a.worktree or not a.order:
-        print("need --worktree and --order (or a lane name once the store exists)",
-              file=sys.stderr)
+        print(
+            "need --worktree and --order (or a lane name once the store exists)",
+            file=sys.stderr,
+        )
         return UNREADABLE
 
     try:

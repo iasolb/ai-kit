@@ -120,8 +120,9 @@ def scrapes(path: pathlib.Path, names: set[str]) -> list[str]:
             # Assigning the result is not consumption either. `res =
             # subprocess.run(...)` followed by `if res.returncode` is the clean
             # shape, so the assignment alone says nothing.
-            consumed = bool(re.search(
-                r"\.stdout|\.stderr|\.communicate\(|check_output\(", block))
+            consumed = bool(
+                re.search(r"\.stdout|\.stderr|\.communicate\(|check_output\(", block)
+            )
             if consumed:
                 hits.append(name)
                 continue
@@ -235,8 +236,12 @@ def main(argv: list[str]) -> int:
     # count was unchanged, the gate passed, and the lane was stamped PASSED with
     # zero commits. Doing nothing satisfies a ratchet. `--max` makes the gate
     # assert the count actually came DOWN.
-    ap.add_argument("--max", type=int, default=None,
-                    help="fail unless the total findings are at most N")
+    ap.add_argument(
+        "--max",
+        type=int,
+        default=None,
+        help="fail unless the total findings are at most N",
+    )
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -255,15 +260,19 @@ def main(argv: list[str]) -> int:
         for f in found:
             print(("NEW  " if f in new else "known") + "  " + f)
 
-    print(f"tool contracts: {len(found)} finding(s), {len(base)} baselined, "
-          f"{len(new)} new, {len(fixed)} fixed")
+    print(
+        f"tool contracts: {len(found)} finding(s), {len(base)} baselined, "
+        f"{len(new)} new, {len(fixed)} fixed"
+    )
     for f in fixed:
         print(f"  FIXED (drop it from the baseline): {f}")
     for f in new:
         print(f"  NEW: {f}")
     if args.max is not None and len(found) > args.max:
-        print(f"  OVER THE CEILING: {len(found)} findings, at most {args.max} "
-              "allowed. Nothing was reduced, so this is not a pass.")
+        print(
+            f"  OVER THE CEILING: {len(found)} findings, at most {args.max} "
+            "allowed. Nothing was reduced, so this is not a pass."
+        )
         return 1
     return 1 if new else 0
 
@@ -284,51 +293,73 @@ def self_test() -> int:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="contracts-"))
     try:
         human = tmp / "printer.py"
-        human.write_text('"""Prints for a person."""\nprint("a  b=1")\n', encoding="utf-8")
+        human.write_text(
+            '"""Prints for a person."""\nprint("a  b=1")\n', encoding="utf-8"
+        )
         machine = tmp / "emitter.py"
         machine.write_text('"""Emits.\n\nCONTRACT: machine\n"""\n', encoding="utf-8")
         caller = tmp / "reader.py"
         caller.write_text(
-            'import subprocess\n'
+            "import subprocess\n"
             'r = subprocess.run(["py", "printer.py"], capture_output=True)\n'
-            'x = r.stdout\n', encoding="utf-8")
+            "x = r.stdout\n",
+            encoding="utf-8",
+        )
         exitonly = tmp / "runner.py"
         exitonly.write_text(
-            'import subprocess\n'
-            'subprocess.run(["py", "printer.py"]).returncode\n', encoding="utf-8")
+            'import subprocess\nsubprocess.run(["py", "printer.py"]).returncode\n',
+            encoding="utf-8",
+        )
         # BOTH conventions in one fixture, because the repo really has both and
         # assuming one produced a storm of false findings on first contact.
         faker = tmp / "faker.py"
         faker.write_text(
             'def want(ok, label, detail=""):\n    pass\n'
-            'def check(label, ok):\n    pass\n'
+            "def check(label, ok):\n    pass\n"
             'want(True, "decoration")\n'
             'want(1 + 1 == 2, "real")\n'
             'check("label first, decoration", True)\n'
             'check("label first, real", 1 == 1)\n'
             'try:\n    check("must not be reached", False)\n'
             'except ValueError:\n    check("it was refused", True)\n',
-            encoding="utf-8")
+            encoding="utf-8",
+        )
 
         names = {p.stem for p in tmp.glob("*.py")}
 
-        want(scrapes(caller, names) == ["printer"],
-             "a tool reading a sibling's stdout is found", scrapes(caller, names))
-        want(scrapes(exitonly, names) == [],
-             "a tool that only checks an exit code is NOT a finding",
-             scrapes(exitonly, names))
-        want(is_machine(machine) and not is_machine(human),
-             "the CONTRACT: machine tag is what separates them",
-             (is_machine(machine), is_machine(human)))
+        want(
+            scrapes(caller, names) == ["printer"],
+            "a tool reading a sibling's stdout is found",
+            scrapes(caller, names),
+        )
+        want(
+            scrapes(exitonly, names) == [],
+            "a tool that only checks an exit code is NOT a finding",
+            scrapes(exitonly, names),
+        )
+        want(
+            is_machine(machine) and not is_machine(human),
+            "the CONTRACT: machine tag is what separates them",
+            (is_machine(machine), is_machine(human)),
+        )
 
         lines = fake_assertions(faker)
-        want(lines == [5, 7],
-             "a hard-coded True is found under EITHER argument convention", lines)
-        want(6 not in lines and 8 not in lines,
-             "and a real condition is left alone under both", lines)
-        want(10 not in lines and 12 not in lines,
-             "and a boolean inside try/except is a control-flow assertion, "
-             "not decoration", lines)
+        want(
+            lines == [5, 7],
+            "a hard-coded True is found under EITHER argument convention",
+            lines,
+        )
+        want(
+            6 not in lines and 8 not in lines,
+            "and a real condition is left alone under both",
+            lines,
+        )
+        want(
+            10 not in lines and 12 not in lines,
+            "and a boolean inside try/except is a control-flow assertion, "
+            "not decoration",
+            lines,
+        )
 
         # AN if/else SETUP GUARD IS THE SAME ARGUMENT (order 76, 2026-09-07).
         # Both findings this tool reported against tools/lint.py were this shape
@@ -342,31 +373,45 @@ def self_test() -> int:
             "    else:\n"
             "        check('the real thing', True)\n"
             "    check('on the straight line', True)\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         glines = fake_assertions(guardfile)
-        want(3 not in glines and 5 not in glines,
-             "a boolean in EITHER branch of an if/else is control flow, not "
-             "decoration: the failure branch of a setup guard can go red",
-             glines)
-        want(6 in glines,
-             "but a boolean on the STRAIGHT LINE is still a finding, or this "
-             "carve-out would blind the whole check", glines)
+        want(
+            3 not in glines and 5 not in glines,
+            "a boolean in EITHER branch of an if/else is control flow, not "
+            "decoration: the failure branch of a setup guard can go red",
+            glines,
+        )
+        want(
+            6 in glines,
+            "but a boolean on the STRAIGHT LINE is still a finding, or this "
+            "carve-out would blind the whole check",
+            glines,
+        )
 
         # The ast path, not a grep: a STRING containing the text is not a finding.
         stringy = tmp / "stringy.py"
-        stringy.write_text('msg = "want(True, \'x\')"\n', encoding="utf-8")
-        want(fake_assertions(stringy) == [],
-             "text inside a string literal is not an assertion",
-             fake_assertions(stringy))
+        stringy.write_text("msg = \"want(True, 'x')\"\n", encoding="utf-8")
+        want(
+            fake_assertions(stringy) == [],
+            "text inside a string literal is not an assertion",
+            fake_assertions(stringy),
+        )
 
         # And this file's OWN self-test must be clean, or it is preaching.
-        want(fake_assertions(pathlib.Path(__file__)) == [],
-             "this file contains no fake assertions of its own",
-             fake_assertions(pathlib.Path(__file__)))
+        want(
+            fake_assertions(pathlib.Path(__file__)) == [],
+            "this file contains no fake assertions of its own",
+            fake_assertions(pathlib.Path(__file__)),
+        )
 
-        bad = [(l, x) for ok, l, x in _checks if not ok]
+        bad = [(l, x) for ok, l, x in _checks if not ok]  # noqa: E741
         for ok, label, detail in _checks:
-            print(("PASS  " if ok else "FAIL  ") + label + ("" if ok else f"  [{detail!r}]"))
+            print(
+                ("PASS  " if ok else "FAIL  ")
+                + label
+                + ("" if ok else f"  [{detail!r}]")
+            )
         print(f"\n{len(_checks) - len(bad)}/{len(_checks)} checks passed")
         return 1 if bad else 0
     finally:

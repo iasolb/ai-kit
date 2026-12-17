@@ -17,6 +17,7 @@ usage: prose-stats.py <path> [<path> ...]
 HTML and markdown tags are stripped before counting, so the number is words a
 reader sees rather than markup.
 """
+
 import re
 import subprocess
 import sys
@@ -44,14 +45,23 @@ def stats(text, strip_tags=True):
 
 def render(label, s):
     return "%s: %d words, %d lines, %d chars, %d forbidden dash(es)" % (
-        label, s["words"], s["lines"], s["chars"], s["dashes"])
+        label,
+        s["words"],
+        s["lines"],
+        s["chars"],
+        s["dashes"],
+    )
 
 
 def at_ref(repo, ref, path):
     """The file's text as of a git ref, for the BEFORE half of a comparison."""
     out = subprocess.run(
         ["git", "-C", str(repo), "show", "%s:%s" % (ref, path)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace")
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if out.returncode != 0:
         raise RuntimeError((out.stderr or "").strip() or "git show failed")
     return out.stdout
@@ -110,8 +120,7 @@ def main(argv=None):
         return self_test()
     if args[0] == "--git":
         if len(args) != 4:
-            print("usage: prose-stats.py --git <repo> <ref> <path>",
-                  file=sys.stderr)
+            print("usage: prose-stats.py --git <repo> <ref> <path>", file=sys.stderr)
             return 2
         _, repo, ref, path = args
         try:

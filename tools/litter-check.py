@@ -113,6 +113,7 @@ def state_lane_name(name: str, live: frozenset[str] | set[str]) -> str:
             return name[: -len(suffix)]
     return name
 
+
 EXPIRES_RE = re.compile(r"^\s*(?:#\s*|<!--\s*)?expires:\s*(\d{4}-\d{2}-\d{2})", re.M)
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__"}
 
@@ -332,14 +333,18 @@ def find_superseded(root: Path) -> list[tuple[str, Path, list[Path]]]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--quiet", action="store_true", help="one summary line")
     ap.add_argument("--root", default=str(REPO))
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--prune-dead-state", action="store_true",
-                    help="delete driver state whose lane no longer exists "
-                         "(safe: the work is in the branch, not these files)")
+    ap.add_argument(
+        "--prune-dead-state",
+        action="store_true",
+        help="delete driver state whose lane no longer exists "
+        "(safe: the work is in the branch, not these files)",
+    )
     a = ap.parse_args()
     if a.self_test:
         return self_test()
@@ -347,14 +352,18 @@ def main() -> int:
     if a.prune_dead_state:
         try:
             import machinelib
+
             removed, problems = prune_dead_driver_state(
-                machinelib.driver_logs_dir(), machinelib.worktrees_root())
+                machinelib.driver_logs_dir(), machinelib.worktrees_root()
+            )
         except Exception as exc:
-            print(f"litter-check: could NOT prune driver state ({exc}). "
-                  f"Nothing was deleted.", file=sys.stderr)
+            print(
+                f"litter-check: could NOT prune driver state ({exc}). "
+                f"Nothing was deleted.",
+                file=sys.stderr,
+            )
             return 2
-        print(f"removed {removed} driver-state file(s) for lanes that no "
-              f"longer exist")
+        print(f"removed {removed} driver-state file(s) for lanes that no longer exist")
         for p in problems:
             print(f"  COULD NOT REMOVE {p}", file=sys.stderr)
         return 1 if problems else 0
@@ -373,22 +382,34 @@ def main() -> int:
     kept_logs: list[Path] = []
     try:
         import machinelib
-        dead_state = actionable_dead_state(machinelib.driver_logs_dir(),
-                                           machinelib.worktrees_root())
-        kept_logs = retained_dead_logs(machinelib.driver_logs_dir(),
-                                       machinelib.worktrees_root())
+
+        dead_state = actionable_dead_state(
+            machinelib.driver_logs_dir(), machinelib.worktrees_root()
+        )
+        kept_logs = retained_dead_logs(
+            machinelib.driver_logs_dir(), machinelib.worktrees_root()
+        )
     except Exception as exc:  # never let a missing sibling dir hide real litter
-        print(f"litter-check: could NOT check driver state ({exc}). "
-              f"That is unchecked, not clean.", file=sys.stderr)
+        print(
+            f"litter-check: could NOT check driver state ({exc}). "
+            f"That is unchecked, not clean.",
+            file=sys.stderr,
+        )
 
     dead_files = sum(n for _, n in dead_state)
-    total = (len(expired) + sum(len(old) for _, _, old in superseded)
-             + dead_files + len(root_scripts))
+    total = (
+        len(expired)
+        + sum(len(old) for _, _, old in superseded)
+        + dead_files
+        + len(root_scripts)
+    )
 
     if a.quiet:
         if total:
-            print(f"[litter] {total} stale file(s) as of {now}. "
-                  f"Run tools/litter-check.py and fold a cleanup into the cleanup-crew pass.")
+            print(
+                f"[litter] {total} stale file(s) as of {now}. "
+                f"Run tools/litter-check.py and fold a cleanup into the cleanup-crew pass."
+            )
         return 1 if total else 0
 
     print(f"litter-check, as of {now}")
@@ -399,8 +420,9 @@ def main() -> int:
     if root_scripts:
         print("\nPYTHON AT THE REPO ROOT, which belongs to no section:")
         for p in root_scripts:
-            print(f"  {p.relative_to(root)}  (every .py here lives in tools/ "
-                  f"or hooks/)")
+            print(
+                f"  {p.relative_to(root)}  (every .py here lives in tools/ or hooks/)"
+            )
     if superseded:
         for label, newest, old in superseded:
             print(f"\nSUPERSEDED {label}(s), spent on being read:")
@@ -408,28 +430,37 @@ def main() -> int:
             for p in old:
                 print(f"  LITTER {p.relative_to(root)}")
     if dead_state:
-        print(f"\nDRIVER STATE FOR LANES THAT NO LONGER EXIST "
-              f"({dead_files} file(s), {len(dead_state)} lane(s)):")
-        print("  tools/go.py ADOPTS a verdict with no live runner and tries to "
-              "land it, so each of these is a guaranteed landing failure and "
-              "they trip its consecutive-failure limit.")
+        print(
+            f"\nDRIVER STATE FOR LANES THAT NO LONGER EXIST "
+            f"({dead_files} file(s), {len(dead_state)} lane(s)):"
+        )
+        print(
+            "  tools/go.py ADOPTS a verdict with no live runner and tries to "
+            "land it, so each of these is a guaranteed landing failure and "
+            "they trip its consecutive-failure limit."
+        )
         for lane, n in dead_state:
             print(f"  {lane}  ({n} file(s))")
         print("  CLEAR THEM: python3 tools/litter-check.py --prune-dead-state")
     if kept_logs:
-        print(f"\n{len(kept_logs)} dead lane(s) keep only their LOG. That is "
-              f"deliberate, not litter: it is the only record of why that run "
-              f"died and why-failed.py reads it. No action.")
+        print(
+            f"\n{len(kept_logs)} dead lane(s) keep only their LOG. That is "
+            f"deliberate, not litter: it is the only record of why that run "
+            f"died and why-failed.py reads it. No action."
+        )
     if not total:
         print("  clean, nothing stale")
         return 0
-    print(f"\n{total} stale file(s). This tool never deletes: fold anything still "
-          f"load-bearing into its permanent home, then delete in the same commit.")
+    print(
+        f"\n{total} stale file(s). This tool never deletes: fold anything still "
+        f"load-bearing into its permanent home, then delete in the same commit."
+    )
     return 1
 
 
 def self_test() -> int:
     import tempfile
+
     fails: list[str] = []
     checks = 0
 
@@ -453,12 +484,15 @@ def self_test() -> int:
         (root / "malformed.md").write_text("---\nexpires: not-a-date\n---\n")
 
         exp = {p.name for p, _, _ in find_expired(root, now)}
-        check(exp == {"old.md", "comment.md"},
-              f"expired set was {exp}, wanted old.md + comment.md")
-        check("boundary.md" not in exp,
-              "a file expiring TODAY was called stale; it is not")
-        check("malformed.md" not in exp,
-              "a malformed date was treated as an expiry")
+        check(
+            exp == {"old.md", "comment.md"},
+            f"expired set was {exp}, wanted old.md + comment.md",
+        )
+        check(
+            "boundary.md" not in exp,
+            "a file expiring TODAY was called stale; it is not",
+        )
+        check("malformed.md" not in exp, "a malformed date was treated as an expiry")
 
         # Newest reentry survives, older ones are litter.
         for d in ("2026-08-21", "2026-08-30", "2026-09-01"):
@@ -467,11 +501,15 @@ def self_test() -> int:
         check(bool(sup), "superseded briefs not detected at all")
         if sup:
             _, newest, old = sup[0]
-            check(newest.name == "2026-09-01-qb-reentry.md",
-                  f"kept {newest.name}, wanted the 09-01 one")
-            check({p.name for p in old}
-                  == {"2026-08-21-qb-reentry.md", "2026-08-30-qb-reentry.md"},
-                  f"litter set wrong: {[p.name for p in old]}")
+            check(
+                newest.name == "2026-09-01-qb-reentry.md",
+                f"kept {newest.name}, wanted the 09-01 one",
+            )
+            check(
+                {p.name for p in old}
+                == {"2026-08-21-qb-reentry.md", "2026-08-30-qb-reentry.md"},
+                f"litter set wrong: {[p.name for p in old]}",
+            )
 
         # PYTHON AT THE ROOT. Red-proven by returning [] from
         # find_root_scripts: the four scratch files order 52 left on 2026-08-31
@@ -482,16 +520,21 @@ def self_test() -> int:
         (root / "tools").mkdir(exist_ok=True)
         (root / "tools" / "real.py").write_text("ok\n", encoding="utf-8")
         found_root = {p.name for p in find_root_scripts(root)}
-        check(found_root == {"dbg_parse.py"},
-              f"root .py detection was {sorted(found_root)}, wanted "
-              f"just dbg_parse.py: scratch at the root needs no "
-              f"expiry tag to be litter")
-        check("real.py" not in found_root,
-              "a tool in its proper section was flagged as root litter")
+        check(
+            found_root == {"dbg_parse.py"},
+            f"root .py detection was {sorted(found_root)}, wanted "
+            f"just dbg_parse.py: scratch at the root needs no "
+            f"expiry tag to be litter",
+        )
+        check(
+            "real.py" not in found_root,
+            "a tool in its proper section was flagged as root litter",
+        )
 
         # A single brief is never litter.
         with tempfile.TemporaryDirectory() as t2:
-            r2 = Path(t2); (r2 / "reports").mkdir()
+            r2 = Path(t2)
+            (r2 / "reports").mkdir()
             (r2 / "reports" / "2026-09-01-qb-reentry.md").write_text("only one\n")
             check(not find_superseded(r2), "a lone reentry brief was called litter")
 
@@ -499,22 +542,34 @@ def self_test() -> int:
         # Anchored on the REAL filename shapes drive-lane.py writes, which is
         # the half a hand-written fixture gets wrong: the log carries a
         # timestamp suffix and the others do not.
-        logs = root / "drivers"; logs.mkdir()
-        trees = root / "worktrees"; trees.mkdir()
+        logs = root / "drivers"
+        logs.mkdir()
+        trees = root / "worktrees"
+        trees.mkdir()
         (trees / "live-lane").mkdir()
-        for name in ("live-lane.verdict", "live-lane.timing",
-                     "live-lane-20260907T155416.log"):
+        for name in (
+            "live-lane.verdict",
+            "live-lane.timing",
+            "live-lane-20260907T155416.log",
+        ):
             (logs / name).write_text("x\n")
         # A DOTTED LANE NAME, which is the shape that made this tool delete a
         # live lane's verdict on 2026-09-12. These are the exact filenames it
         # destroyed for order 77, pasted from `state/drivers/` that morning.
         (trees / "tools-why-failed.py").mkdir()
-        for name in ("tools-why-failed.py.verdict", "tools-why-failed.py.timing",
-                     "tools-why-failed.py-20260911T195347.log"):
+        for name in (
+            "tools-why-failed.py.verdict",
+            "tools-why-failed.py.timing",
+            "tools-why-failed.py-20260911T195347.log",
+        ):
             (logs / name).write_text("x\n")
-        for name in ("gone-lane.verdict", "gone-lane.timing", "gone-lane.pid",
-                     "gone-lane-20260823T194431.log",
-                     "other-gone.verdict"):
+        for name in (
+            "gone-lane.verdict",
+            "gone-lane.timing",
+            "gone-lane.pid",
+            "gone-lane-20260823T194431.log",
+            "other-gone.verdict",
+        ):
             (logs / name).write_text("x\n")
         # A DEAD LANE WHOSE ONLY LEFTOVER IS ITS LOG. This is the state every
         # dead lane ends in once the prune has run, and it is the state that
@@ -523,20 +578,31 @@ def self_test() -> int:
 
         dead = dict(find_dead_driver_state(logs, trees))
         check("live-lane" not in dead, "a lane WITH a worktree was called dead")
-        check("tools-why-failed.py" not in dead,
-              "a LIVE lane with a dot in its name was called dead")
-        check("tools-why-failed" not in dead and "tools-why" not in dead,
-              "a dotted lane name was split on its first dot, "
-              "inventing a phantom lane no worktree can ever match")
-        check(not any("why-failed" in p.name
-                      for p in dead_driver_state_paths(logs, trees)),
-              "--prune-dead-state would delete a LIVE lane's verdict")
-        check(set(dead) == {"gone-lane", "other-gone", "log-only-gone"},
-              f"dead lanes were {sorted(dead)}, wanted gone-lane + "
-              f"other-gone + log-only-gone")
-        check(dead.get("gone-lane") == 4,
-              f"gone-lane counted {dead.get('gone-lane')} files, wanted 4 "
-              f"(a timestamped .log must fold back to its lane)")
+        check(
+            "tools-why-failed.py" not in dead,
+            "a LIVE lane with a dot in its name was called dead",
+        )
+        check(
+            "tools-why-failed" not in dead and "tools-why" not in dead,
+            "a dotted lane name was split on its first dot, "
+            "inventing a phantom lane no worktree can ever match",
+        )
+        check(
+            not any(
+                "why-failed" in p.name for p in dead_driver_state_paths(logs, trees)
+            ),
+            "--prune-dead-state would delete a LIVE lane's verdict",
+        )
+        check(
+            set(dead) == {"gone-lane", "other-gone", "log-only-gone"},
+            f"dead lanes were {sorted(dead)}, wanted gone-lane + "
+            f"other-gone + log-only-gone",
+        )
+        check(
+            dead.get("gone-lane") == 4,
+            f"gone-lane counted {dead.get('gone-lane')} files, wanted 4 "
+            f"(a timestamped .log must fold back to its lane)",
+        )
 
         # THE FINDING MUST BE CLEARABLE BY THE REMEDY THAT EXISTS. Red-proven by
         # pointing `actionable_dead_state` back at `find_dead_driver_state`: the
@@ -544,41 +610,57 @@ def self_test() -> int:
         # which is the 2026-09-16 state where the prune removed 2 files and the
         # next run still reported 8 across 8 lanes and exited 1.
         actionable = dict(actionable_dead_state(logs, trees))
-        check("log-only-gone" not in actionable,
-              "a dead lane whose only leftover is its LOG was "
-              "reported as actionable litter, and no sanctioned "
-              "action can ever clear it")
-        check(sum(actionable.values()) == len(dead_driver_state_paths(logs, trees)),
-              f"the report counts {sum(actionable.values())} file(s) "
-              f"and the prune removes "
-              f"{len(dead_driver_state_paths(logs, trees))}: a count "
-              f"the remedy cannot reach goes red forever")
-        check(actionable.get("gone-lane") == 3,
-              f"gone-lane's actionable count was "
-              f"{actionable.get('gone-lane')}, wanted 3: verdict, "
-              f"timing and pid, never the log")
+        check(
+            "log-only-gone" not in actionable,
+            "a dead lane whose only leftover is its LOG was "
+            "reported as actionable litter, and no sanctioned "
+            "action can ever clear it",
+        )
+        check(
+            sum(actionable.values()) == len(dead_driver_state_paths(logs, trees)),
+            f"the report counts {sum(actionable.values())} file(s) "
+            f"and the prune removes "
+            f"{len(dead_driver_state_paths(logs, trees))}: a count "
+            f"the remedy cannot reach goes red forever",
+        )
+        check(
+            actionable.get("gone-lane") == 3,
+            f"gone-lane's actionable count was "
+            f"{actionable.get('gone-lane')}, wanted 3: verdict, "
+            f"timing and pid, never the log",
+        )
         # AND THE LOG IS STILL SURFACED, so this did not fix the alarm by
         # blinding the tool.
         kept = [p.name for p in retained_dead_logs(logs, trees)]
-        check("log-only-gone-20260824T101010.log" in kept,
-              f"a retained dead-lane log went unreported entirely: {kept}")
-        check(not any("live-lane" in n for n in kept),
-              f"a LIVE lane's log was counted as a dead one: {kept}")
+        check(
+            "log-only-gone-20260824T101010.log" in kept,
+            f"a retained dead-lane log went unreported entirely: {kept}",
+        )
+        check(
+            not any("live-lane" in n for n in kept),
+            f"a LIVE lane's log was counted as a dead one: {kept}",
+        )
 
         # THE PRUNE MUST NEVER DELETE A LOG. Deleting it destroys the only
         # record of why a run died, which is exactly what blinded
         # `why-failed.py` on 2026-09-12.
         pruned = [p.name for p in dead_driver_state_paths(logs, trees)]
-        check(not any(n.endswith(".log") for n in pruned),
-              f"--prune-dead-state would delete a driver LOG, which is "
-              f"the only record of why that run died: {pruned}")
-        check("gone-lane.verdict" in pruned,
-              f"--prune-dead-state must still delete a dead VERDICT, "
-              f"which is the file go.py adopts and tries to land: {pruned}")
+        check(
+            not any(n.endswith(".log") for n in pruned),
+            f"--prune-dead-state would delete a driver LOG, which is "
+            f"the only record of why that run died: {pruned}",
+        )
+        check(
+            "gone-lane.verdict" in pruned,
+            f"--prune-dead-state must still delete a dead VERDICT, "
+            f"which is the file go.py adopts and tries to land: {pruned}",
+        )
 
         # A missing state directory is UNCHECKED, and must not read as clean.
-        check(find_dead_driver_state(root / "nope", trees) == [],
-              "a missing driver-state dir invented findings")
+        check(
+            find_dead_driver_state(root / "nope", trees) == [],
+            "a missing driver-state dir invented findings",
+        )
 
         # THE SWEEP'S OWN REPORT IS NOT A LANE. It lives in this directory and
         # is rewritten by every sweep, so treating it as lane state is a
@@ -586,12 +668,18 @@ def self_test() -> int:
         # NOT_LANE_STATE guard: "sweep-report" appears as a dead lane.
         (logs / "sweep-report.json").write_text('{"found": 0}\n')
         dead_after = dict(find_dead_driver_state(logs, trees))
-        check("sweep-report" not in dead_after,
-              "the sweep's own report was called a dead lane, "
-              "which is a finding no cleanup can ever clear")
-        check(not any(p.name == "sweep-report.json"
-                      for p in dead_driver_state_paths(logs, trees)),
-              "--prune-dead-state would delete the sweep report")
+        check(
+            "sweep-report" not in dead_after,
+            "the sweep's own report was called a dead lane, "
+            "which is a finding no cleanup can ever clear",
+        )
+        check(
+            not any(
+                p.name == "sweep-report.json"
+                for p in dead_driver_state_paths(logs, trees)
+            ),
+            "--prune-dead-state would delete the sweep report",
+        )
         # That the mirrored name matches the writer's constant is asserted by
         # lanelib_liveness.py's own self-test, beside the constant, so this file
         # runs with nothing beside it (2026-10-21, for the public ai-kit).

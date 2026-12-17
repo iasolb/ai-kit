@@ -1,0 +1,40 @@
+# Shared ruff settings for every iasolb Python repo: lint AND format.
+#
+# Canonical copy: iasolb/dev-kit ruff.toml. Each project carries a
+# byte-identical copy, written by dev-kit tools/adopt.py. The shared lint
+# workflow warns when a copy drifts; re-run adopt.py to bring it back.
+#
+# target-version is left out on purpose: ruff reads it from the project's
+# pyproject.toml requires-python, so a 3.10 library is never told to use
+# 3.12 syntax.
+
+line-length = 88
+
+[lint]
+select = [
+    "E4", "E7", "E9",  # pycodestyle errors (ruff's defaults)
+    "F",               # pyflakes: unused and undefined names
+    "I",               # import sorting
+    "UP",              # pyupgrade: modern syntax for the target version
+    "B",               # bugbear: likely bugs
+]
+ignore = [
+    "UP031",  # %-formatting is allowed
+]
+
+[lint.flake8-bugbear]
+# FastAPI dependency markers belong in argument defaults.
+extend-immutable-calls = [
+    "fastapi.Body",
+    "fastapi.Cookie",
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Query",
+    "fastapi.Security",
+]
+
+[format]
+docstring-code-format = true

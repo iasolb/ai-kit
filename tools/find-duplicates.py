@@ -17,14 +17,13 @@ ignore the tool.
 
 import argparse
 import difflib
-import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # The TOON encoder it writes its report with, which a kit copy needs beside it
@@ -44,7 +43,7 @@ NON_WORD_RE = re.compile(r"[^a-z0-9\s]+")
 
 
 def utc_now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def normalise(text):
@@ -117,8 +116,8 @@ def iter_paragraphs(text):
 def tracked_files(root):
     try:
         proc = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z"],
-            capture_output=True, timeout=60)
+            ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, timeout=60
+        )
         if proc.returncode == 0:
             names = proc.stdout.decode("utf-8", "replace").split("\0")
             return [n.replace("\\", "/") for n in names if n]
@@ -129,16 +128,18 @@ def tracked_files(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for fn in filenames:
             full = Path(dirpath) / fn
-            out.append(full.resolve().relative_to(Path(root).resolve())
-                       .as_posix())
+            out.append(full.resolve().relative_to(Path(root).resolve()).as_posix())
     return sorted(out)
 
 
 def load_paragraphs(root, paths):
     root = Path(root)
     tops = tuple(p.replace("\\", "/").rstrip("/") + "/" for p in paths)
-    names = [n for n in tracked_files(root)
-             if n.lower().endswith(".md") and n.startswith(tops)]
+    names = [
+        n
+        for n in tracked_files(root)
+        if n.lower().endswith(".md") and n.startswith(tops)
+    ]
     items = []
     for name in sorted(names):
         path = root / name
@@ -164,27 +165,39 @@ def find_pairs(items, threshold):
     findings = []
     for i, a in enumerate(prepared):
         la = len(a["norm"])
-        for b in prepared[i + 1:]:
+        for b in prepared[i + 1 :]:
             lb = len(b["norm"])
             if is_dead(b["raw"]):
                 continue
             if 2.0 * min(la, lb) / (la + lb) < threshold:
                 continue
             sim = difflib.SequenceMatcher(
-                None, a["norm"], b["norm"], autojunk=False).ratio()
+                None, a["norm"], b["norm"], autojunk=False
+            ).ratio()
             if sim < threshold:
                 continue
             first, second = (a, b) if la <= lb else (b, a)
             excerpt = " ".join(first["raw"].split())[:EXCERPT_CHARS]
-            findings.append({
-                "similarity": round(sim, 2),
-                "path_a": a["path"], "line_a": a["line"],
-                "path_b": b["path"], "line_b": b["line"],
-                "excerpt": excerpt,
-                "full_excerpt": " ".join(first["raw"].split()),
-            })
-    findings.sort(key=lambda f: (-f["similarity"], f["path_a"], f["line_a"],
-                                 f["path_b"], f["line_b"]))
+            findings.append(
+                {
+                    "similarity": round(sim, 2),
+                    "path_a": a["path"],
+                    "line_a": a["line"],
+                    "path_b": b["path"],
+                    "line_b": b["line"],
+                    "excerpt": excerpt,
+                    "full_excerpt": " ".join(first["raw"].split()),
+                }
+            )
+    findings.sort(
+        key=lambda f: (
+            -f["similarity"],
+            f["path_a"],
+            f["line_a"],
+            f["path_b"],
+            f["line_b"],
+        )
+    )
     return findings
 
 
@@ -202,28 +215,42 @@ def render_toon(report):
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from toon import encode
-    return encode({
-        "produced_at": report["produced_at"],
-        "paths": list(report["paths"]),
-        "threshold": report["threshold"],
-        "paragraphs_compared": report["compared"],
-        "total_findings": len(report["findings"]),
-        "findings": [{"similarity": f["similarity"],
-                      "path_a": f["path_a"], "line_a": f["line_a"],
-                      "path_b": f["path_b"], "line_b": f["line_b"],
-                      "excerpt": f["excerpt"]}
-                     for f in report["findings"]],
-    }) + "\n"
+
+    return (
+        encode(
+            {
+                "produced_at": report["produced_at"],
+                "paths": list(report["paths"]),
+                "threshold": report["threshold"],
+                "paragraphs_compared": report["compared"],
+                "total_findings": len(report["findings"]),
+                "findings": [
+                    {
+                        "similarity": f["similarity"],
+                        "path_a": f["path_a"],
+                        "line_a": f["line_a"],
+                        "path_b": f["path_b"],
+                        "line_b": f["line_b"],
+                        "excerpt": f["excerpt"],
+                    }
+                    for f in report["findings"]
+                ],
+            }
+        )
+        + "\n"
+    )
 
 
 def summarize(report):
-    lines = ["find-duplicates: %d pair(s) >= %s over %s"
-             % (len(report["findings"]), report["threshold"],
-                ", ".join(report["paths"]))]
+    lines = [
+        "find-duplicates: %d pair(s) >= %s over %s"
+        % (len(report["findings"]), report["threshold"], ", ".join(report["paths"]))
+    ]
     for f in report["findings"]:
-        lines.append("  %.2f  %s:%d  <->  %s:%d"
-                     % (f["similarity"], f["path_a"], f["line_a"],
-                        f["path_b"], f["line_b"]))
+        lines.append(
+            "  %.2f  %s:%d  <->  %s:%d"
+            % (f["similarity"], f["path_a"], f["line_a"], f["path_b"], f["line_b"])
+        )
         lines.append('    "%s"' % f["full_excerpt"])
     return "\n".join(lines)
 
@@ -248,37 +275,50 @@ def run_scan(root, paths=None, threshold=DEFAULT_THRESHOLD):
 
 def self_test():
     fixture = Path(tempfile.mkdtemp(prefix="find-duplicates-selftest-"))
-    genuine = ("The nightly brief gathers queue state, lane status and spend "
-               "into one artifact before any session starts reading, so the "
-               "morning pass never opens three files to learn where we are.")
-    claim = ("Driver sessions work exactly one card from the queue and stop "
-             "when the card's gate command passes, leaving commit and landing "
-             "to the launcher outside the lane.")
-    fenced = ("run: docker compose -f C:\\stack\\compose.yaml up --build -d\n"
-              "then: docker compose -f C:\\stack\\compose.yaml exec app\n"
-              "migrate: python manage.py migrate --noinput every deploy")
+    genuine = (
+        "The nightly brief gathers queue state, lane status and spend "
+        "into one artifact before any session starts reading, so the "
+        "morning pass never opens three files to learn where we are."
+    )
+    claim = (
+        "Driver sessions work exactly one card from the queue and stop "
+        "when the card's gate command passes, leaving commit and landing "
+        "to the launcher outside the lane."
+    )
+    fenced = (
+        "run: docker compose -f C:\\stack\\compose.yaml up --build -d\n"
+        "then: docker compose -f C:\\stack\\compose.yaml exec app\n"
+        "migrate: python manage.py migrate --noinput every deploy"
+    )
     try:
         for sub in ("rules", "docs", "memory"):
             (fixture / sub).mkdir(parents=True)
         (fixture / "rules" / "genuine.md").write_text(
-            "# Genuine source\n\n%s\n" % genuine, encoding="utf-8")
+            "# Genuine source\n\n%s\n" % genuine, encoding="utf-8"
+        )
         (fixture / "docs" / "copy.md").write_text(
-            "# Restated elsewhere\n\n%s\n" % genuine, encoding="utf-8")
+            "# Restated elsewhere\n\n%s\n" % genuine, encoding="utf-8"
+        )
         (fixture / "memory" / "claim.md").write_text(
-            "# Live claim\n\n%s\n" % claim, encoding="utf-8")
+            "# Live claim\n\n%s\n" % claim, encoding="utf-8"
+        )
         (fixture / "rules" / "old.md").write_text(
             "# Old copy, dated and explicitly dead\n\n%s Superseded "
-            "2026-08-01, kept for provenance.\n" % claim, encoding="utf-8")
+            "2026-08-01, kept for provenance.\n" % claim,
+            encoding="utf-8",
+        )
         (fixture / "docs" / "headings.md").write_text(
-            "# One\n\n## Cost guard\n\nbody one\n\n# Two\n",
-            encoding="utf-8")
+            "# One\n\n## Cost guard\n\nbody one\n\n# Two\n", encoding="utf-8"
+        )
         (fixture / "memory" / "headings2.md").write_text(
-            "# Two\n\n## Cost guard\n\nbody two\n",
-            encoding="utf-8")
+            "# Two\n\n## Cost guard\n\nbody two\n", encoding="utf-8"
+        )
         (fixture / "docs" / "fenced-a.md").write_text(
-            "# Script a\n\n```\n%s\n```\n" % fenced, encoding="utf-8")
+            "# Script a\n\n```\n%s\n```\n" % fenced, encoding="utf-8"
+        )
         (fixture / "memory" / "fenced-b.md").write_text(
-            "# Script b\n\n~~~\n%s\n~~~\n" % fenced, encoding="utf-8")
+            "# Script b\n\n~~~\n%s\n~~~\n" % fenced, encoding="utf-8"
+        )
 
         report = run_scan(fixture, threshold=DEFAULT_THRESHOLD)
         failures = []
@@ -288,33 +328,48 @@ def self_test():
                 failures.append(label)
 
         findings = report["findings"]
-        expect(len(findings) == 1,
-               "expected exactly 1 finding, got %d" % len(findings))
+        expect(len(findings) == 1, "expected exactly 1 finding, got %d" % len(findings))
         if findings:
             got = {findings[0]["path_a"], findings[0]["path_b"]}
-            expect(got == {"rules/genuine.md", "docs/copy.md"},
-                   "finding is the wrong pair: %s" % sorted(got))
-            expect(findings[0]["similarity"] >= DEFAULT_THRESHOLD,
-                   "genuine duplicate below threshold")
-            expect(not findings[0]["path_a"].startswith(("memory/", "docs/f")),
-                   "dead or fenced copy surfaced")
-        expect(is_dead("%s Superseded 2026-08-01, kept for provenance."
-                       % claim), "superseded marker not detected")
+            expect(
+                got == {"rules/genuine.md", "docs/copy.md"},
+                "finding is the wrong pair: %s" % sorted(got),
+            )
+            expect(
+                findings[0]["similarity"] >= DEFAULT_THRESHOLD,
+                "genuine duplicate below threshold",
+            )
+            expect(
+                not findings[0]["path_a"].startswith(("memory/", "docs/f")),
+                "dead or fenced copy surfaced",
+            )
+        expect(
+            is_dead("%s Superseded 2026-08-01, kept for provenance." % claim),
+            "superseded marker not detected",
+        )
         artifact = render_toon(report)
         out = Path(fixture) / "state" / "routines" / "duplicate-facts.toon"
         write_artifact(report, out)
         expect(out.is_file(), "artifact not written")
         expect(artifact.startswith('produced_at: "'), "no produced_at")
         expect("findings[1]" in artifact, "artifact lost the finding")
-        empty = render_toon({"produced_at": utc_now(), "paths": ["x"],
-                             "threshold": 0.8, "compared": 0,
-                             "findings": []})
+        empty = render_toon(
+            {
+                "produced_at": utc_now(),
+                "paths": ["x"],
+                "threshold": 0.8,
+                "compared": 0,
+                "findings": [],
+            }
+        )
         # REAL TOON WRITES AN EMPTY ARRAY AS `findings: []`, not `findings[0]:`.
         # This assertion used to demand the latter, which is what the
         # hand-built renderer emitted and what the reference implementation
         # does not produce. Corrected 2026-09-16 with the renderer.
-        expect(empty.startswith("produced_at:") and "findings: []" in empty,
-               "zero-finding artifact malformed")
+        expect(
+            empty.startswith("produced_at:") and "findings: []" in empty,
+            "zero-finding artifact malformed",
+        )
         expect("total_findings: 0" in empty, "zero count not reported")
 
         if failures:
@@ -322,8 +377,10 @@ def self_test():
             for f in failures:
                 print("  - %s" % f)
             return 1
-        print("self-test PASS: 1 genuine duplicate found; superseded copy, "
-              "short heading and fenced repeat all stayed silent")
+        print(
+            "self-test PASS: 1 genuine duplicate found; superseded copy, "
+            "short heading and fenced repeat all stayed silent"
+        )
         return 0
     finally:
         shutil.rmtree(fixture, ignore_errors=True)
@@ -331,23 +388,32 @@ def self_test():
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--paths", nargs="+", default=list(DEFAULT_PATHS),
-                    metavar="DIR",
-                    help="tracked directories to compare (default: %s)"
-                         % " ".join(DEFAULT_PATHS))
-    ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD,
-                    help="similarity floor, 0..1 (default: %s)"
-                         % DEFAULT_THRESHOLD)
+    ap.add_argument(
+        "--paths",
+        nargs="+",
+        default=list(DEFAULT_PATHS),
+        metavar="DIR",
+        help="tracked directories to compare (default: %s)" % " ".join(DEFAULT_PATHS),
+    )
+    ap.add_argument(
+        "--threshold",
+        type=float,
+        default=DEFAULT_THRESHOLD,
+        help="similarity floor, 0..1 (default: %s)" % DEFAULT_THRESHOLD,
+    )
     ap.add_argument("--root", help="repository root (default: this repo)")
-    ap.add_argument("--out", help="artifact path (default: <root>/%s)"
-                                  % ARTIFACT_REL)
-    ap.add_argument("--self-test", action="store_true",
-                    help="run the throwaway-fixture self-test and exit")
+    ap.add_argument("--out", help="artifact path (default: <root>/%s)" % ARTIFACT_REL)
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="run the throwaway-fixture self-test and exit",
+    )
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
-    root = Path(args.root).resolve() if args.root \
-        else Path(__file__).resolve().parents[1]
+    root = (
+        Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
+    )
     report = run_scan(root, paths=args.paths, threshold=args.threshold)
     out = Path(args.out) if args.out else root / ARTIFACT_REL
     write_artifact(report, out)
