@@ -82,28 +82,32 @@ def read_count(text: str) -> int | None:
 
 
 def run(minimum: int, command: list[str]) -> int:
-    proc = subprocess.run(command, capture_output=True, text=True,
-                          errors="replace")
+    proc = subprocess.run(command, capture_output=True, text=True, errors="replace")
     text = (proc.stdout or "") + (proc.stderr or "")
     sys.stdout.write(text)
     if proc.returncode != 0:
-        print("\ngatefloor: the gate itself exited %d. The floor was never "
-              "reached because the gate did not pass." % proc.returncode)
+        print(
+            "\ngatefloor: the gate itself exited %d. The floor was never "
+            "reached because the gate did not pass." % proc.returncode
+        )
         return proc.returncode
     count = read_count(text)
     if count is None:
-        print("\ngatefloor: the gate PASSED but no passing count could be read "
-              "from its output, so the floor of %d could not be checked. This "
-              "is NOT a pass: fix the gate's summary line to say "
-              "'<n> assertions passed', '<n> checks passed', '<n> passed' or "
-              "'<n> check(s), <m> failure(s)' before gating it on a floor."
-              % minimum)
+        print(
+            "\ngatefloor: the gate PASSED but no passing count could be read "
+            "from its output, so the floor of %d could not be checked. This "
+            "is NOT a pass: fix the gate's summary line to say "
+            "'<n> assertions passed', '<n> checks passed', '<n> passed' or "
+            "'<n> check(s), <m> failure(s)' before gating it on a floor." % minimum
+        )
         return 3
     if count < minimum:
-        print("\ngatefloor: FLOOR NOT REACHED. The gate passed with %d, and "
-              "this order requires at least %d. A green gate with a short "
-              "count means work the gate cannot see was skipped, or a guard "
-              "that already existed was removed." % (count, minimum))
+        print(
+            "\ngatefloor: FLOOR NOT REACHED. The gate passed with %d, and "
+            "this order requires at least %d. A green gate with a short "
+            "count means work the gate cannot see was skipped, or a guard "
+            "that already existed was removed." % (count, minimum)
+        )
         return 4
     print("\ngatefloor: %d passing, floor %d reached." % (count, minimum))
     return 0
@@ -134,10 +138,14 @@ def self_test() -> int:
         "\n36 passed in 5.26s\n"
     )
 
-    want("reads the kpi self-test summary, taking the passing count",
-         read_count(KPI) == 26)
-    want("reads the log-to-store summary past its per-assertion ok lines",
-         read_count(LOG) == 19)
+    want(
+        "reads the kpi self-test summary, taking the passing count",
+        read_count(KPI) == 26,
+    )
+    want(
+        "reads the log-to-store summary past its per-assertion ok lines",
+        read_count(LOG) == 19,
+    )
     want("reads a real pytest summary line", read_count(PYTEST) == 36)
 
     # ---- real callee output, captured 2026-10-17, pasted verbatim ----------
@@ -146,38 +154,53 @@ def self_test() -> int:
         "asked for cannot be dropped without this going red (currently 31)\n"
         "\nself-test: 31 check(s), 0 failure(s)\n"
     )
-    want("reads the 'N check(s), M failure(s)' summary many tools print",
-         read_count(AFTER_LANE) == 31)
-    want("and counts only the PASSING ones when some failed",
-         read_count("self-test: 31 check(s), 2 failure(s)\n") == 29)
+    want(
+        "reads the 'N check(s), M failure(s)' summary many tools print",
+        read_count(AFTER_LANE) == 31,
+    )
+    want(
+        "and counts only the PASSING ones when some failed",
+        read_count("self-test: 31 check(s), 2 failure(s)\n") == 29,
+    )
 
     # THE LAST MATCH WINS. Red-proven by flipping findall()[-1] to [0]: this
     # assertion goes red and the next one does not, so it is the one that
     # pins the behaviour rather than merely agreeing with it.
-    want("a later summary beats an earlier number, so a progress line cannot "
-         "be mistaken for the count",
-         read_count("3 passed in 0.1s\n\n41 passed in 9.9s\n") == 41)
-    want("and the largest number does NOT win, which is how an inflated "
-         "count gets in", read_count("99 collected\n7 passed in 0.1s\n") == 7)
+    want(
+        "a later summary beats an earlier number, so a progress line cannot "
+        "be mistaken for the count",
+        read_count("3 passed in 0.1s\n\n41 passed in 9.9s\n") == 41,
+    )
+    want(
+        "and the largest number does NOT win, which is how an inflated count gets in",
+        read_count("99 collected\n7 passed in 0.1s\n") == 7,
+    )
 
     # NONE IS A REAL ANSWER, DISTINCT FROM ZERO. This is the assertion the
     # whole tool exists for.
-    want("output with no recognisable count returns None, never 0",
-         read_count("everything is fine\n") is None)
-    want("and zero passing is read as 0, which is NOT the same as unreadable",
-         read_count("0 passed in 0.1s\n") == 0)
+    want(
+        "output with no recognisable count returns None, never 0",
+        read_count("everything is fine\n") is None,
+    )
+    want(
+        "and zero passing is read as 0, which is NOT the same as unreadable",
+        read_count("0 passed in 0.1s\n") == 0,
+    )
 
     # ---- the exit codes, against a real subprocess -------------------------
     ok = [sys.executable, "-c", "print('self-test: 26/26 checks passed')"]
     want("a gate that passes and clears the floor exits 0", run(20, ok) == 0)
     want("a gate that passes BELOW the floor exits 4, not 0", run(27, ok) == 4)
-    want("a gate that passes with no readable count exits 3, which is "
-         "distinct from both pass and floor-miss",
-         run(1, [sys.executable, "-c", "print('done')"]) == 3)
-    want("a gate that FAILS passes its own exit code through untouched, so "
-         "the floor never masks a red gate",
-         run(1, [sys.executable, "-c",
-                 "import sys; print('nope'); sys.exit(7)"]) == 7)
+    want(
+        "a gate that passes with no readable count exits 3, which is "
+        "distinct from both pass and floor-miss",
+        run(1, [sys.executable, "-c", "print('done')"]) == 3,
+    )
+    want(
+        "a gate that FAILS passes its own exit code through untouched, so "
+        "the floor never masks a red gate",
+        run(1, [sys.executable, "-c", "import sys; print('nope'); sys.exit(7)"]) == 7,
+    )
 
     print("\ngatefloor self-test: %d/%d checks passed" % (checks[1], checks[0]))
     return 0 if checks[1] == checks[0] else 1
@@ -185,18 +208,22 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="gatefloor")
-    ap.add_argument("--min", type=int, dest="minimum",
-                    help="the passing count the gate must reach")
+    ap.add_argument(
+        "--min", type=int, dest="minimum", help="the passing count the gate must reach"
+    )
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("command", nargs=argparse.REMAINDER,
-                    help="-- then the gate command to run")
+    ap.add_argument(
+        "command", nargs=argparse.REMAINDER, help="-- then the gate command to run"
+    )
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
     command = [a for a in args.command if a != "--"]
     if args.minimum is None or not command:
-        ap.error("both --min and a command after -- are required, as in: "
-                 "gatefloor.py --min 19 -- python tools/lint.py --self-test")
+        ap.error(
+            "both --min and a command after -- are required, as in: "
+            "gatefloor.py --min 19 -- python tools/lint.py --self-test"
+        )
     return run(args.minimum, command)
 
 

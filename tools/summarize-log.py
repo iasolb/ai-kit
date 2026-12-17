@@ -76,7 +76,10 @@ def trim_log(raw):
 def build_messages(log_path, trimmed):
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": "Log file: %s\n\n<log>\n%s\n</log>" % (log_path, trimmed)},
+        {
+            "role": "user",
+            "content": "Log file: %s\n\n<log>\n%s\n</log>" % (log_path, trimmed),
+        },
     ]
 
 
@@ -114,9 +117,11 @@ def request_summary(key, model, messages):
         # key (measured 2026-08-23 against this same endpoint). Any explicit
         # agent string clears it. Without this header no call here has ever
         # reached the model.
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + key,
-                 "User-Agent": "curl/8.4.0"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + key,
+            "User-Agent": "curl/8.4.0",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=120) as resp:
@@ -126,7 +131,7 @@ def request_summary(key, model, messages):
 
 def load_key(args):
     if args.key_file:
-        with open(args.key_file, "r", encoding="utf-8") as fh:
+        with open(args.key_file, encoding="utf-8") as fh:
             return fh.read().strip()
     return os.environ.get("ZEN_API_KEY")
 
@@ -196,7 +201,10 @@ def self_test():
         body = build_body(DEFAULT_MODEL, msgs)
         check("default model carried", body["model"] == DEFAULT_MODEL)
         check("no key in prompt", secret not in json.dumps(body))
-        check("chosen model honoured", build_body("custom-model-x", msgs)["model"] == "custom-model-x")
+        check(
+            "chosen model honoured",
+            build_body("custom-model-x", msgs)["model"] == "custom-model-x",
+        )
 
         parsed = parse_summary(
             '```json\n{"outcome": "done with errors", "gate": "passed", '
@@ -226,20 +234,26 @@ def self_test():
     if failures:
         for name in failures:
             print("FAIL: " + name, file=sys.stderr)
-        print("self-test: %d checks ran, %d failure(s)"
-              % (checks_run, len(failures)), file=sys.stderr)
+        print(
+            "self-test: %d checks ran, %d failure(s)" % (checks_run, len(failures)),
+            file=sys.stderr,
+        )
         return 1
     print("self-test: %d checks passed" % checks_run)
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Summarize a driver log via the Zen API.")
+    parser = argparse.ArgumentParser(
+        description="Summarize a driver log via the Zen API."
+    )
     parser.add_argument("log", nargs="?", help="path to a driver log")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Zen model id")
     parser.add_argument("--key-file", help="file holding the Zen API key")
     parser.add_argument("--json", dest="as_json", action="store_true", help="emit JSON")
-    parser.add_argument("--self-test", action="store_true", help="run offline self-test")
+    parser.add_argument(
+        "--self-test", action="store_true", help="run offline self-test"
+    )
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -253,7 +267,7 @@ def main(argv=None):
         parser.error("a log path is required")
 
     try:
-        with open(args.log, "r", encoding="utf-8", errors="replace") as fh:
+        with open(args.log, encoding="utf-8", errors="replace") as fh:
             raw = fh.read()
     except OSError as exc:
         print("cannot read log: %s" % exc, file=sys.stderr)
@@ -261,7 +275,9 @@ def main(argv=None):
 
     trimmed = trim_log(raw)
     try:
-        summary = request_summary(key, args.model, build_messages(os.path.abspath(args.log), trimmed))
+        summary = request_summary(
+            key, args.model, build_messages(os.path.abspath(args.log), trimmed)
+        )
     except urllib.error.HTTPError as exc:
         print("HTTP %s from endpoint" % exc.code, file=sys.stderr)
         return 1

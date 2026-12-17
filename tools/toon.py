@@ -60,9 +60,7 @@ COMMA = ","
 TAB = "\t"
 PIPE = "|"
 
-_NUMBER_RE = re.compile(
-    r"^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$"
-)
+_NUMBER_RE = re.compile(r"^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 
 
 def _needs_quoting(s: str, delimiter: str = COMMA) -> bool:
@@ -203,9 +201,7 @@ def _is_uniform_value_map(obj: dict) -> bool:
     return True
 
 
-def _encode_keyed_tabular(
-    obj: dict, key: str, indent: str, delimiter: str
-) -> str:
+def _encode_keyed_tabular(obj: dict, key: str, indent: str, delimiter: str) -> str:
     """Encode an object of uniform objects in keyed tabular form."""
     vals = list(obj.values())
     keys = _collect_keys(vals)
@@ -216,17 +212,14 @@ def _encode_keyed_tabular(
     for entry_key, entry_val in obj.items():
         cells = [_encode_value(entry_val.get(k), delimiter) for k in keys]
         rows.append(
-            f"{indent}  {_encode_value(entry_key, delimiter)}: "
-            + delimiter.join(cells)
+            f"{indent}  {_encode_value(entry_key, delimiter)}: " + delimiter.join(cells)
         )
     header = f"{key}[{len(obj)}:]{{{fields_str}}}"
     body = "\n".join(rows)
     return f"{header}:\n{body}"
 
 
-def _encode(
-    value: Any, indent: str, delimiter: str, depth: int
-) -> str:
+def _encode(value: Any, indent: str, delimiter: str, depth: int) -> str:
     """Core recursive encoder."""
     if value is None or isinstance(value, (bool, int, float, str)):
         return _encode_value(value, delimiter)
@@ -253,9 +246,7 @@ def _encode(
     raise TypeError(f"Cannot encode type {type(value).__name__}")
 
 
-def _encode_array_with_key(
-    key: str, arr: list, indent: str, delimiter: str
-) -> str:
+def _encode_array_with_key(key: str, arr: list, indent: str, delimiter: str) -> str:
     """Encode a field whose value is an array, with the key in the header."""
     if not arr:
         return f"{key}: []"
@@ -289,9 +280,7 @@ def _encode_array_with_key(
     return f"{key}[{len(arr)}]:\n" + "\n".join(parts)
 
 
-def _encode_array_body(
-    arr: list, indent: str, delimiter: str, depth: int
-) -> str:
+def _encode_array_body(arr: list, indent: str, delimiter: str, depth: int) -> str:
     """Encode a bare array (without a key, for root arrays)."""
     if not arr:
         return "[]"
@@ -333,6 +322,7 @@ def encode(value: Any, delimiter: str = COMMA) -> str:
 # ---------------------------------------------------------------------------
 # The decoder: TOON to Python objects
 # ---------------------------------------------------------------------------
+
 
 def _unescape_string(s: str) -> str:
     result = []
@@ -438,6 +428,7 @@ def _indent_level(line: str) -> int:
 
 # ---- Field spec parsing ----
 
+
 def _parse_field_spec(spec: str) -> list[str]:
     """Parse 'id,customer{name,country},total' into ['id', 'customer{name,country}', 'total']."""
     fields = []
@@ -473,6 +464,7 @@ def _count_leaves(specs: list[str]) -> int:
 
 # ---- Rebuild nested structure from flat fields ----
 
+
 def _rebuild(flat: list[str], specs: list[str], delimiter: str) -> dict[str, Any]:
     result = {}
     idx = 0
@@ -495,15 +487,16 @@ def _rebuild(flat: list[str], specs: list[str], delimiter: str) -> dict[str, Any
 
 # ---- Token-level parser ----
 
+
 def _match_array_header(s: str):
     """Try to match 'key[N]{fields}' or 'key[N]{fields}' or 'key[N:]{fields}'.
     Returns (key, count, is_keyed, fields_str, rest) or None."""
     # key[N]...: rest, so find the bracket and brace positions manually
     # to handle nested braces like {id,customer{name,country},total}
-    m_key = re.match(r'^([a-zA-Z_][\w]*)\[(\d+)(:?)\]', s)
+    m_key = re.match(r"^([a-zA-Z_][\w]*)\[(\d+)(:?)\]", s)
     if not m_key:
         # Root array
-        m_root = re.match(r'^\[(\d+)(:?)\]', s)
+        m_root = re.match(r"^\[(\d+)(:?)\]", s)
         if not m_root:
             return None
         key = None
@@ -546,7 +539,7 @@ def _match_array_header(s: str):
 def decode(text: str, delimiter: str = ",") -> Any:
     """Decode a TOON string to a Python object."""
     lines = _strip_comments(text.strip().split("\n"))
-    lines = [l for l in lines if l.strip()]
+    lines = [l for l in lines if l.strip()]  # noqa: E741
     if not lines:
         return {}
     result, _ = _parse_block(lines, 0, delimiter, 0)
@@ -599,14 +592,18 @@ def _parse_block(
             # Keyed tabular
             if is_keyed and fields_str:
                 spec = _parse_field_spec(fields_str)
-                obj, i = _parse_keyed_rows(lines, i + 1, count, ind + 1, spec, delimiter)
+                obj, i = _parse_keyed_rows(
+                    lines, i + 1, count, ind + 1, spec, delimiter
+                )
                 result[key] = obj
                 continue
 
             # Tabular
             if fields_str:
                 spec = _parse_field_spec(fields_str)
-                arr, i = _parse_tabular_rows(lines, i + 1, count, ind + 1, spec, delimiter)
+                arr, i = _parse_tabular_rows(
+                    lines, i + 1, count, ind + 1, spec, delimiter
+                )
                 result[key] = arr
                 continue
 
@@ -614,7 +611,7 @@ def _parse_block(
             continue
 
         # Simple key: value
-        m = re.match(r'^([a-zA-Z_][\w]*):\s*(.*)', stripped)
+        m = re.match(r"^([a-zA-Z_][\w]*):\s*(.*)", stripped)
         if m:
             key = m.group(1)
             rest = m.group(2).strip()
@@ -672,7 +669,7 @@ def _parse_list_form(
             # ragged or non-uniform array. Measured 2026-09-16 against the
             # reference implementation (`@toon-format/cli` v4.1.1), which
             # decodes the same bytes to real objects.
-            if re.match(r'^[A-Za-z_][\w]*:', val_part):
+            if re.match(r"^[A-Za-z_][\w]*:", val_part):
                 # Continuation lines belong to THIS item: anything indented
                 # deeper than the item's own line and not starting a new item.
                 #
@@ -705,8 +702,12 @@ def _parse_list_form(
 
 
 def _parse_tabular_rows(
-    lines: list[str], start: int, count: int, min_indent: int,
-    field_spec: list[str], delimiter: str
+    lines: list[str],
+    start: int,
+    count: int,
+    min_indent: int,
+    field_spec: list[str],
+    delimiter: str,
 ) -> tuple[list[dict], int]:
     """Parse tabular rows into list of dicts."""
     result = []
@@ -728,8 +729,12 @@ def _parse_tabular_rows(
 
 
 def _parse_keyed_rows(
-    lines: list[str], start: int, count: int, min_indent: int,
-    field_spec: list[str], delimiter: str
+    lines: list[str],
+    start: int,
+    count: int,
+    min_indent: int,
+    field_spec: list[str],
+    delimiter: str,
 ) -> tuple[dict, int]:
     """Parse keyed tabular rows into a dict of dicts."""
     result = {}
@@ -745,7 +750,7 @@ def _parse_keyed_rows(
         if ind == min_indent and ": " in stripped:
             colon_pos = stripped.index(": ")
             entry_key = stripped[:colon_pos]
-            rest = stripped[colon_pos + 2:]
+            rest = stripped[colon_pos + 2 :]
             cells = _split_csv(rest, delimiter)
             obj = _rebuild(cells, field_spec, delimiter)
             result[entry_key] = obj
@@ -780,20 +785,20 @@ def round_trips(text: str) -> tuple[bool, str]:
     """
     try:
         first = decode(text)
-    except Exception as exc:                                    # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         return False, f"could not decode at all: {type(exc).__name__}: {exc}"
     try:
         reencoded = encode(first)
         again = decode(reencoded)
-    except Exception as exc:                                    # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         return False, f"decoded, then failed to re-encode: {exc}"
     if first != again:
         return False, "re-encoding changed the data"
-    lost = sorted(set(KEY_TOKEN.findall(text))
-                  - set(KEY_TOKEN.findall(reencoded)))
+    lost = sorted(set(KEY_TOKEN.findall(text)) - set(KEY_TOKEN.findall(reencoded)))
     if lost:
-        return False, ("the decoder DROPPED key(s) the source names: "
-                       + ", ".join(lost))
+        return False, (
+            "the decoder DROPPED key(s) the source names: " + ", ".join(lost)
+        )
     return True, ""
 
 
@@ -837,61 +842,82 @@ def self_test() -> int:
         if not cond:
             fails.append(label)
 
-    want("a flat object survives", decode(encode({"a": 1, "b": "x"}))
-         == {"a": 1, "b": "x"})
-    want("a nested object survives",
-         decode(encode({"counts": {"scanned": 50}}))
-         == {"counts": {"scanned": 50}})
-    want("a primitive array survives (the inline form)",
-         decode(encode({"tags": ["admin", "ops", "dev"]}))
-         == {"tags": ["admin", "ops", "dev"]})
+    want(
+        "a flat object survives",
+        decode(encode({"a": 1, "b": "x"})) == {"a": 1, "b": "x"},
+    )
+    want(
+        "a nested object survives",
+        decode(encode({"counts": {"scanned": 50}})) == {"counts": {"scanned": 50}},
+    )
+    want(
+        "a primitive array survives (the inline form)",
+        decode(encode({"tags": ["admin", "ops", "dev"]}))
+        == {"tags": ["admin", "ops", "dev"]},
+    )
     # THE TABULAR FORM IS THE WHOLE POINT of the format: uniform objects
     # collapse to a header plus rows, which is where the token saving is.
     rows = {"users": [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Bob"}]}
     out = encode(rows)
-    want("uniform objects encode to the TABULAR form, not a list",
-         "users[2]{id,name}" in out)
-    want("and the tabular form decodes back to the same rows",
-         decode(out) == rows)
-    want("a ragged array still survives, in the list form",
-         decode(encode({"items": [1, "two", {"k": "v"}]}))
-         == {"items": [1, "two", {"k": "v"}]})
+    want(
+        "uniform objects encode to the TABULAR form, not a list",
+        "users[2]{id,name}" in out,
+    )
+    want("and the tabular form decodes back to the same rows", decode(out) == rows)
+    want(
+        "a ragged array still survives, in the list form",
+        decode(encode({"items": [1, "two", {"k": "v"}]}))
+        == {"items": [1, "two", {"k": "v"}]},
+    )
     want("an empty object survives", decode(encode({})) == {})
 
     # VALUES THAT BREAK NAIVE HAND-BUILT TOON, which is the argument for using
     # this instead of a format string: a comma inside a value would split a
     # tabular row, and a colon would read as a key separator.
     tricky = {"note": "a, comma and a: colon", "path": "C:/Users/x"}
-    want("a comma inside a value does not split a row",
-         decode(encode(tricky)) == tricky)
-    want("a colon inside a value does not read as a key separator",
-         decode(encode({"k": "a: b"})) == {"k": "a: b"})
+    want(
+        "a comma inside a value does not split a row", decode(encode(tricky)) == tricky
+    )
+    want(
+        "a colon inside a value does not read as a key separator",
+        decode(encode({"k": "a: b"})) == {"k": "a: b"},
+    )
 
     # AGAINST A REAL FILE THE FRAMEWORK ACTUALLY WROTE, because a fixture
     # invented to pass proves only that the test agrees with the code.
     # AN OBJECT INSIDE A LIST. Red-proven by restoring the original
     # `_parse_value(val_part)` branch in `_parse_list_form` above: this returns
     # `['k: v']` instead of `[{'k': 'v'}]` and the two assertions below fail.
-    want("an object inside a list decodes to an OBJECT, not its text",
-         decode(encode({"runs": [{"k": "v"}, {"j": "w"}]}))
-         == {"runs": [{"k": "v"}, {"j": "w"}]})
-    want("a ragged array mixing scalars and objects survives",
-         decode(encode({"items": [1, "two", {"k": "v"}]}))
-         == {"items": [1, "two", {"k": "v"}]})
+    want(
+        "an object inside a list decodes to an OBJECT, not its text",
+        decode(encode({"runs": [{"k": "v"}, {"j": "w"}]}))
+        == {"runs": [{"k": "v"}, {"j": "w"}]},
+    )
+    want(
+        "a ragged array mixing scalars and objects survives",
+        decode(encode({"items": [1, "two", {"k": "v"}]}))
+        == {"items": [1, "two", {"k": "v"}]},
+    )
     # A MULTI-KEY OBJECT IN A LIST, which needs the continuation lines to be
     # gathered into the SAME item rather than starting a new one.
     multi = {"runs": [{"id": 1, "ok": True}, {"id": 2, "ok": False}]}
-    want("a multi-key object in a list keeps all of its keys",
-         decode(encode(multi)) == multi)
+    want(
+        "a multi-key object in a list keeps all of its keys",
+        decode(encode(multi)) == multi,
+    )
 
     # THE CHECK ITSELF MUST NOT LIE. This is the exact text that was reported
     # as lossless while `run_id` was being dropped.
     bad = '- run_id: "probe"\n  action: "land-then-go"\n  ok: false\n'
     ok, why = round_trips(bad)
-    want("a source whose keys do not survive is reported as NOT round-tripping",
-         ok is False and "DROPPED" in why and "run_id" in why)
-    want("and a genuinely lossless source still passes",
-         round_trips(encode({"a": 1, "b": [1, 2]}))[0] is True)
+    want(
+        "a source whose keys do not survive is reported as NOT round-tripping",
+        ok is False and "DROPPED" in why and "run_id" in why,
+    )
+    want(
+        "and a genuinely lossless source still passes",
+        round_trips(encode({"a": 1, "b": [1, 2]}))[0] is True,
+    )
 
     real = REPO.parent / "state" / "routines" / "gmail-digest.toon"
     if real.is_file():
@@ -900,12 +926,15 @@ def self_test() -> int:
             print(f"       {why}")
         want(f"a real .toon this framework wrote round-trips ({real.name})", ok)
         data = decode(real.read_text(encoding="utf-8"))
-        want("and its nested key decodes to the right value",
-             isinstance(data, dict)
-             and data.get("counts", {}).get("scanned") == 50)
+        want(
+            "and its nested key decodes to the right value",
+            isinstance(data, dict) and data.get("counts", {}).get("scanned") == 50,
+        )
     else:
-        print("  note  no real .toon on this machine to test against, so the "
-              "losslessness claim is UNVERIFIED against production output")
+        print(
+            "  note  no real .toon on this machine to test against, so the "
+            "losslessness claim is UNVERIFIED against production output"
+        )
 
     if fails:
         print(f"\ntoon self-test: {len(fails)} of {checks} FAILED")
