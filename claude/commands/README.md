@@ -1,20 +1,23 @@
 # commands/
 
-Custom slash commands (see the Claude Code docs on custom commands). The
-installer symlinks this directory into `~/.claude` so any command you add
-here is versioned and follows you across machines.
+Slash commands. Every file here is listed in every session, so each earns its
+place. Paths like `tools/` and `queue/` are relative to your private memory
+repo.
 
-Ten commands ship: five personas (`/quarterback`, `/intake`, `/driver`,
-`/fast-lane`, `/cleanup-crew`), five lightweight lookups (`/debug`,
-`/explain`, `/find`, `/research`, `/scaffold`), plus four QA/review tools:
-
-| Command | What it is for |
+| command | does |
 |---|---|
-| `/qa-crawl` | Drive any web app through its flows and report friction. Read-only. |
-| `/qa-cleanup` | Apply only the approved findings from a `/qa-crawl` report. |
-| `/review-abstraction` | Review class/module design against the house conventions. |
-| `/review-api-wrapper` | Review an API-wrapper project against the house conventions. |
-| `/audit-ux` | Audit a screen against its audience's UX pattern. |
+| `/quarterback` | senior session: structural faults, orders, pull request review |
+| `/start` | opens an attended quarterback session |
+| `/headless` | prepares work to run while you are away |
+| `/reenter` | continues from the last session's handoff file |
+| `/go` | works the queue until it is closed out |
+| `/triage` | re-ranks the queue; `partial` runs every turn |
+| `/eod` | end-of-day tidy, commit and push |
+| `/fast-lane` | process bugs and the permission list |
+| `/debug` `/explain` `/find` `/research` `/scaffold` | lightweight, no ritual |
 
-The QA/review commands delegate to the subagents in `agents/`; ship those
-alongside, or edit the references out.
+Subagents (QA crawl, QA cleanup, UX audit) are called through the Agent
+tool, not a command: see `../agents/`.
+
+Commands that apply only to you live in your private repo's `commands/`; the
+installer links both folders into `~/.claude/commands`.

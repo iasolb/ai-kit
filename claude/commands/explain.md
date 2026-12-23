@@ -1,12 +1,11 @@
-Explain the thing below in plain words (rules/shared/style.md golden rule): no
-jargon, no card IDs or internal shorthand unless you also say what it means.
-Lightweight command, not a persona: no turn report, no wrap-up ritual.
-Topic, if one was given: $ARGUMENTS
+---
+description: Explain something in plain words, at the depth asked
+---
 
-- Read whatever you need to actually understand it before explaining it;
-  do not narrate a guess.
-- Match depth to the question: "what does this function do" gets a few
-  sentences, an architecture question gets a real walkthrough. Ask if it is
-  genuinely unclear which one is wanted.
-- Code answers stay short with a one-line "why" only when something is
-  non-obvious; skip narrating what the code plainly does.
+Explain in plain words: $ARGUMENTS
+No jargon or internal ids unless you also say what they mean. No ritual.
+
+- Read enough to understand it first; never narrate a guess.
+- Match depth to the question: a function gets sentences, an architecture
+  gets a walkthrough. Ask if unclear.
+- In code, give a one-line why only where it is not obvious.
