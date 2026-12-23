@@ -22,21 +22,22 @@ private originals automatically.
 
 Try one: `python tools/gatefloor.py --self-test`
 
-## The layout this repo maps
+## Layout
 
-One shared memory bank (private) plus a public config workbench per tool, as
-git submodules: `claude-workbench` (Claude Code config template),
-`opencode-workbench` (opencode config template), `n8n-workbench` (n8n
-workflows and their compose file). `ai-memory-bank` is private, so fetch only
-the public children:
+One folder per agent harness, each with its own README and installer:
 
-```
-git clone https://github.com/iasolb/ai-kit.git
-git -C ai-kit submodule update --init claude-workbench opencode-workbench n8n-workbench
-```
+| folder | what it holds |
+|---|---|
+| `claude/` | Claude Code: agents, slash commands, hooks, rules, settings, install scripts |
+| `opencode/` | opencode: config, agents, commands, the shell-form guard plugin |
+| `n8n/` | n8n: the compose file and setup script |
+| `tools/` | standalone agent tools (table above) |
 
-A submodule checks out detached; `git submodule status` shows each child's
-commit.
+These were three separate repos (`claude-workbench`, `opencode-workbench`,
+`n8n-workbench`), folded in 2026-12-23. The real tooling is moving here from a
+private repo, personal values pulled out into private config, so this becomes
+the one source rather than a copy. `ai-memory-bank` is that private repo (a
+submodule; you cannot fetch it, and do not need it).
 
 Siblings: `data-kit` (data tools), `cloud-kit` (machine and git sync),
 `dev-kit` (editor config), `research-kit` (the research libraries).
