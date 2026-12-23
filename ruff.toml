@@ -17,10 +17,18 @@ select = [
     "I",               # import sorting
     "UP",              # pyupgrade: modern syntax for the target version
     "B",               # bugbear: likely bugs
+    "S608",            # SQL built from strings: keep SQL in .sql files, bind values
 ]
 ignore = [
     "UP031",  # %-formatting is allowed
 ]
+
+[lint.per-file-ignores]
+# Tests build throwaway databases and fixtures with literal SQL.
+"tests/**" = ["S608"]
+"**/tests/**" = ["S608"]
+"**/test_*.py" = ["S608"]
+"**/conftest.py" = ["S608"]
 
 [lint.flake8-bugbear]
 # FastAPI dependency markers belong in argument defaults.

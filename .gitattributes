@@ -1,0 +1,37 @@
+# Shared .gitattributes from iasolb/dev-kit (tools/adopt.py copies it into
+# every repo as .gitattributes; edit it here, not in the copies).
+
+# Line endings: store LF everywhere, so commits from Windows and macOS produce
+# the same bytes and no whole-file CRLF diffs.
+# (PowerShell runs LF scripts fine; only .bat/.cmd need CRLF.)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# GitHub's language bar (linguist) counts only "programming" and "markup"
+# files by default. Opt the data and prose languages we actually write back in.
+*.sql   linguist-detectable=true linguist-language=SQL
+*.toml  linguist-detectable=true linguist-language=TOML
+*.yml   linguist-detectable=true linguist-language=YAML
+*.yaml  linguist-detectable=true linguist-language=YAML
+*.json  linguist-detectable=true linguist-language=JSON
+*.md    linguist-detectable=true linguist-language=Markdown
+
+# Lockfiles are generated: keep them out of the language bar and collapsed in diffs.
+*.lock             linguist-generated=true
+package-lock.json  linguist-generated=true
+
+# Binary: never diffed or line-ending converted.
+*.xlsx  binary
+*.xls   binary
+*.docx  binary
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.zip   binary
+*.db    binary
+*.sqlite binary
+*.parquet binary
