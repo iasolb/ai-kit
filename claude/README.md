@@ -108,12 +108,11 @@ committing; the hooks stay silent until that directory exists.
 
 ## The rules
 
-`rules/` ships nine standing rules, one file per topic, each imported by
-`CLAUDE.md` with an `@rules/<topic>.md` line. They cover memory integrity, git
-and PR authority, the job-card pipeline, permission loops, how Claude should
-talk to you, session workspace layout, documentation depth, dev-tooling
-decisions, and planning mode. `rules/README.md` has a one-line summary of each
-and the split into `shared/` and `claude/`.
+`rules/` ships twelve standing rules, one file per topic: four always loaded
+(the operating model, memory integrity, style, cost), imported by `CLAUDE.md`
+with an `@rules/<path>.md` line, and eight read on demand when their trigger
+fires (handoffs, code, docs, planning, git, orders and the queue, permission
+prompts, workspace dirs). `rules/README.md` lists each with its trigger.
 
 They are **opinionated on purpose**: a rule file that hedges gives a session
 nothing to act on. Read them as a starting position, keep what fits, edit
@@ -191,8 +190,8 @@ clone, in whichever spellings match how you run Claude Code:
 
 The `deny` block that ships in `settings.json` blocks remote-mutating `gh`
 commands (PR/issue/release creation) regardless, and
-`rules/claude/git-github.md` is the matching rule, with a table to fill in
-for your own repos. Whether to grant this at all is a judgment call;
+`rules/claude/git-github.md` is the matching rule; the repos and grants it
+applies to are a list you keep in your private layer. Whether to grant this at all is a judgment call;
 everything works with you running `git commit` and `git push` yourself.
 
 ## What stays out of the repo

@@ -1,103 +1,111 @@
-# Git / GitHub
+# Git and GitHub
 
-The shape here is one table plus one principle: **writes that other people can
-see are gated, writes that only I can see are not.** Fill in the table with
-your own repos; what matters is that it is written down rather than worked out
-per commit.
+Read before anything that touches git or GitHub. Which repos and grants apply
+to you is a list in your private layer; this file is how to use it.
 
-## Who may do what
+## Every repo
 
-| Repo | Commit and push | Open a PR | Merge a PR |
-|---|---|---|---|
-| the config/memory repo (this one) | Claude | not used, it is direct commit-and-push | not used |
-| project repos you have granted | Claude | Claude | **you only** |
-| everything else | you | you | you |
+- **Lint and CI on every pull request, protected default branch.** A shared
+  lint config and a reusable lint workflow, copied in by one adopt tool.
+- **`.gitattributes` in every repo, any language, from the first commit.**
+- **Two repo kinds, declared, never inferred:**
+  - *Project repos:* PR required, required checks pass, admins enforced,
+    auto-merge on. Branch, PR, `gh pr merge --auto --squash`; never a direct
+    push.
+  - *Direct-push repos* (the memory repo, the kits): tools push to them, so
+    only force-push and deletion are blocked; lint runs on push.
+- Protection is applied by a tool that refuses a required check name that has
+  never reported.
+- **A security review comments on every new PR.** Read its first line before
+  merging; any `critical` or `high` means fix first.
 
-- **Read-only git is always fine, unprompted:** `status`, `diff`, `log`,
-  `gh pr view`, `gh pr list`.
-- **Remote-mutating calls stay yours** unless the table says otherwise: issue
-  creation and comments, releases, and merges. Enforce it at the permission
-  layer in `settings.json`, not just in prose, and remember that a deny
-  written in `Bash(...)` form cannot match the same command routed through an
-  MCP tool. Keep git and forge calls on the plain shell tools.
-- **Force-push and history rewriting are never covered by intent.** Ask first.
-- **A branch push is NOT a pull request.** If a driver can only push, the
-  handoff sentence is "open the PR", never "merge the PR". Check whether one
-  exists before you claim it does; it is one read-only call.
-- **Link the PR directly, every time.** Its full URL, in chat, in the card
-  Report and in the completion email. A PR named in prose is useless to
-  someone reading on a phone.
+## Who does what
 
-## App repos: feature branch, then a PR
+| the work | who |
+|---|---|
+| repo descriptions, topics, archive state; issues; branch and PR hygiene; READMEs and other public surfaces | the session, by hand: a few `gh` calls needing judgement about current truth |
+| a bounded code change with a gate whose exit code decides | the executor, as an order |
+| deploying to production; force-push, history rewrite, visibility, rename, releases, deleting a repo or a branch with unique work | the owner |
 
-```
-every card    feature branch --PR--> main
-```
+## Landing
 
-- **Name the branch for THE WORK, not the card**: `security-csrf-and-cookies`,
-  not `order-11`. Branch names get read on a phone.
-- Cut the branch at CLAIM time, before the first commit, off the card's
-  declared base. If a card names a non-default base, check that base is
-  current with `main` first and say so in the Report: a stale base is how a
-  card silently loses the work it depends on.
-- One-line commit subjects.
+**Work the owner specced, whose gate is green and was actually run, lands
+without asking.** Both halves are conditions.
 
-### The unattended lane: ONE branch for the whole night
+- *Specced* means the owner asked for it, or it comes from a backlog the
+  owner approved in plain words. Work nobody asked for does not exist.
+- *Green* means executed. Blocked, skipped or never-ran is `unverified`, and
+  unverified never lands.
+- **Someone other than the author verifies first**: the diff stays inside the
+  files the order named, the gate really ran, every claim has its evidence.
+- Landing is not deploying. Staging deploys automatically after work lands,
+  same pass, never asked; verify inside the running container with a string
+  new in this deploy, never from build output. Production waits for the owner.
+- The owner is told what landed, in plain words. The grant removes the
+  approval, not the report.
 
-The rule above is the AWAKE rule, and it depends on somebody merging each PR
-as it lands. At 02:00 nobody is merging, so a chained lane either blocks or
-reaches for a merge it is not allowed to do.
+## Grants a session holds in the owner's repos
 
-```
-authorized unattended lane   ONE branch, every card commits onto it --one PR--> main
-```
+Each is declared in the private list; none implies another.
 
-- The lane branch is cut ONCE, off `main`, by the first card, and named for
-  the NIGHT'S WORK rather than any card. Every later card checks it out and
-  commits onto it. Nothing merges, so nothing can prompt, and card N+1 has
-  card N's code by construction.
-- **One commit per card, subject written so the night reads as a list.** That
-  is what you give up by not getting a PR per card, so the messages carry it.
-- One PR at the end, opened by the last card, with its full URL in the
-  completion email.
-- A card that goes wrong still ENDS the lane. The branch stays, the PR is
-  opened for what did land, and the Report says where it stopped.
-- Deliberately not the default. Which mode applies is a fact the card carries,
-  never something a driver works out at runtime.
+- **Open PRs and issues, comment, and close PRs** (say why in a comment
+  first). Stale and superseded drafts are litter.
+- **An issue a session opens is a work order**: files enumerated, acceptance
+  stated, evidence sources named. Never edit an issue the owner wrote; open
+  one beside it.
+- **Read-only deploy keys**, one per host, titled host plus date. Never
+  `--allow-write`; never delete a key you do not recognise, report it.
+- **Description, topics and archive state on public repos.** Unarchive only
+  to edit, re-archive in the same pass.
+- **Repos the session maintains on its own initiative** are a declared list;
+  every other repo is committed and pushed only to deliver specced, gated
+  work. If a push is neither, leave it committed and hand over the command.
+- **Before every push to a public repo**, check the diff for usernames,
+  hostnames, IPs, emails, employer or school names and absolute paths.
 
-## Several sessions share one working tree. That is normal, not an incident.
+## Races: look up the winner, never judge it
 
-- **Commit by pathspec, always:**
-  `git -C <repo> commit -m "<one line>" -- <path> <path>`.
-  Plain `git commit` commits the whole INDEX, including files another session
-  staged, and `git add -A` stages their in-progress edits.
-- **Pathspec is necessary and NOT sufficient.** `commit -- <path>` commits the
-  WORKING TREE state of that path, so a file another session is mid-edit on
-  gets committed half-finished under your message. Pathspec beats the index,
-  not the shared file. The fix is ownership: do not commit paths you do not
-  own. Need to change one anyway? Make the edit, leave it UNCOMMITTED for its
-  owner, and say so in the wrap-up.
-- **`commit -- <path>` SILENTLY SKIPS UNTRACKED FILES**, and says nothing
-  about it. A pass that CREATES files runs `git add <path>` first, then
-  commits by pathspec. `git status --short` before you claim done: a `??` line
-  is the only tell you get.
-- **`commit -- <path>` also silently drops a `--chmod` mode change**, because
-  it re-reads the working tree and a filesystem without an exec bit reports
-  none. Stage the mode, then use an index-based commit (`commit --amend
-  --no-edit` on a commit you have not pushed) and check the mode in the
-  output.
-- Re-read a config file immediately before editing it. An earlier read in the
-  same session is stale.
+A race resolved by reasoning is resolved differently next time. When a race
+is not in this table, resolve it, then add the row the same turn. Better
+still, remove the race: most are two machines disagreeing about state that
+belongs in a shared store.
 
-## Branches
+| the race | who wins | do not |
+|---|---|---|
+| an append-only data file diverges | **union**, with a tool that appends only the other side's rows | pick a side: it silently deletes the other machine's rows |
+| order status or claim differs between machines | **the executor's machine** | reset it on the other machine; it gets overwritten |
+| two launchers want one order | **the store's atomic claim**; the loser moves on | clear another machine's claim by hand |
+| a branch is behind because siblings landed | **rebase the branch** | merge the base in: its diff then shows the siblings' files as deletions |
+| per-machine state files | **each machine owns its own** | resolve another machine's file |
+| a branch holds several orders and one should land | **cherry-pick that order's commit** onto the base | widen the order's file list to make the check pass |
+| one side deleted an order the other claimed | **the deletion**: a decision beats bookkeeping | |
+| a merged PR vs an automation resetting its order to pending | **the merge**: stamp the order landed | race a live lander; let it adopt |
+| a branch and its base both add one new file | **the copy that was run and checked**, usually the base (`--ours` during a rebase is the base) | assume seniority |
+| two PRs take the same migration number | **the first merged keeps it**; the other merges main in, renumbers, re-runs every gate | rebase a pushed branch; renumber before the first merges |
+| two test runs share one test database | **neither: serialise** | |
+| a rebase conflicts outside a sparse checkout | disable sparse, resolve, re-apply | trust `checkout --theirs`: it updates 0 paths silently |
+| a scratch copy predates a landing in a file it changes | **the landing**: re-cut from the current base | hand-merge the old copy |
+| two sessions' uncommitted edits in one shared file | **commit the whole file**, naming the other session's lines | strip their lines, or wait |
 
-Each machine lives permanently on its own branch so pushes never collide, and
-a SessionStart hook fetches and merges the sibling branches, so memory
-converges every session. Conflicts are yours to resolve immediately: keep BOTH
-sides' facts, dedupe the index file, commit, push. Any session that touches
-memory or config commits and pushes on its machine branch; never leave things
-staged or unpushed.
+## Several sessions, one working tree
 
-Branch create/delete, reset, add, stash, or cleaning up local state I have
-messed up: fine when actually needed, but say what you are about to do first,
-same as any hard-to-reverse action.
+- **Commit by pathspec**: `git -C <repo> commit -m "<one line>" -- <path>...`.
+  Plain `commit` takes another session's staged files; `add -A` takes their
+  edits.
+- **Pathspec skips untracked files**: `git add` a new file first.
+- **`git status --short` before claiming done**; a `??` line is the only tell.
+- **Pathspec is not ownership.** It commits the working tree, so a file
+  another session is mid-edit on goes in half-finished. Commit only paths you
+  own; leave another owner's file edited and uncommitted, and say so.
+- **Each machine lives on its own branch** of the memory repo; session start
+  fetches and merges the siblings. Resolve conflicts at once: keep both sides'
+  facts, dedupe, commit, push. Never leave memory or config unpushed.
+- A web session on a generated branch pushes the same commits to the machine
+  branch the others read. A dead branch's rejected push is the branch
+  working, not an error to route around.
+
+## Always fine
+
+`status`, `diff`, `log`, `gh pr view`, `gh pr list`. Branch create or delete,
+reset, stash, cleaning local state: fine when needed, said before doing.
+GitHub owns PR state: ask `gh`, never assert it in a file.
