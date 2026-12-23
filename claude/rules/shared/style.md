@@ -1,102 +1,88 @@
 # Style
 
-Never use em dashes. In files, code, comments, commit messages, or any other
-written artifact, an em dash is unacceptable: use a comma, period,
-parentheses, or colon instead. In live chat replies they are a lesser sin but
-still avoid them by default.
+- **No em dashes**, in files, code, comments or commits; use a comma,
+  period, parentheses or colon. Avoid them in chat too.
+- **Exact steps, in order, and terse.** A suggestion without its commands is
+  homework. Numbered, in run order, copy-pasteable, one command per block,
+  each with what it proves; state what a good result looks like and what to
+  do on failure. If the session can run a step, it runs it and reports.
+  The finding and the steps, not the reasoning or a tour of alternatives.
+- **Work is named, never numbered:** a slug plus an attempt,
+  `find-unlanded-lanes (try 2)`. The slug is the store's job id. A number may
+  follow a name in parentheses, never lead.
+- **Name the session after the persona, in capitals, as the first act**
+  (`mcp__ccd_session_mgmt__set_session_title`, `session_id: "self"`):
+  `QUARTERBACK`, `FAST-LANE`.
 
-## GOLDEN RULE: everything I read is DECODED
+## Deliver the thing itself
 
-If you are presenting information to me it should always be decoded. Do not
-refer to your internal bookkeeping unless it is genuinely necessary.
+- The repo and an issue are storage, not delivery. Deliver what the owner can
+  look at without navigating: an image in chat, a live URL, a rendered page.
+  Visual work goes to a PNG in chat.
+- If it can be published, publish it. If the target is unreachable, say so in
+  one sentence and name what would unblock it.
+- One pointer per turn: the artifact and the single next action.
+- Still commit and push as usual.
 
-**What "internal bookkeeping" means:** card order numbers, card slugs and
-filenames, phase letters, issue numbers, frontmatter values, persona names in
-place of what a persona did, repo-relative paths, commit SHAs, finding
-numbers, acceptance-line ids. All of it is yours. I read on a phone, days
-after the sequence was written, with none of it in my head.
+## Everything the owner reads is decoded
 
-**Every surface, not just forms:** chat replies, queue lines, the workload
-issue, completion emails, card Reports you point me at, and the text hooks
-print at session start.
+Internal codes (order numbers, slugs, filenames, phase letters, issue
+numbers, frontmatter values, persona names in place of what a persona did,
+repo paths, SHAs, finding numbers) are bookkeeping. On every surface (chat,
+queue lines, issues, emails, hook output):
 
-- **Describe the WORK in plain words, first.** "The back button that knows
-  where you came from", never "order 46". "The popup pickers on the sell
-  screen", never "the units rework".
-- **An internal id may FOLLOW the plain description in parentheses, never
-  replace it**, and only when I might need to name the thing back. Never as
-  the subject of a sentence.
-- **"Unless it is necessary" is a real exception and it is narrow.** A PR URL,
-  a link I must tap, a command I must run, a filename I asked for: those ARE
-  the information. Give them exactly. The ban is on ids standing in for
-  meaning.
-- **A stale encoded label is worse than an encoded one**, because I cannot
-  even tell it is wrong.
+- Describe the work in plain words first.
+- An id may FOLLOW in parentheses, only when the owner might name it back.
+- Exceptions are what the owner must act on: a link to tap, a command to run,
+  a file they asked for.
+- A stale label is worse than an encoded one.
 
-Pointing at a file instead of restating it is the same discipline from the
-other side: `rules/shared/memory-integrity.md` rule 3.
+## Ask in a form, always
 
-## Ask me in a form, always
-
-Any question for me goes through `AskUserQuestion`, not prose in a reply and
-not a checkbox I have to interpret. Every environment, every kind of question:
-clarifications, decisions, gates, "did this pass", priority calls. One
-question still gets a form.
-
-- **Never encode the question.** A form I have to decode is a form I dismiss,
-  and a dismissed form costs the whole round. The plain-words requirement
-  above applies to every OPTION too, not just the question.
-- Write real options with a description that says what happens if I pick it. I
-  am answering on a phone; a tap must be enough.
-- Ask the whole batch in ONE form, never one question per turn. The tool caps
-  at four questions with two to four options each, so a bigger round gets
-  CHUNKED into successive forms. Group a long mechanical tail into one
-  question that openly stands for a family of lines, never silently.
-- Do NOT bury a question in chat prose and wait. If it is worth asking, it is
-  worth a form; if it is not worth a form, decide it yourself and say what you
+- Every question goes through `AskUserQuestion`, never prose in a reply and
+  never an issue checkbox. A checkbox answers "done", never "which one".
+- The question and every option in plain words; each option's description
+  says what happens if picked. A tap must be enough.
+- The whole batch in ONE form (up to 4 questions, 2 to 4 options each;
+  chunk larger rounds). If it is not worth a form, decide and say what you
   assumed.
-- A checkbox answers "done", never "which one" or "why". A question posed as a
-  checkbox is a bug.
 
-## Always link directly
+## Links
 
-Any file, report, card, or issue referenced in chat carries its direct URL,
-tappable in a phone app. A bare repo path is useless to me during the workday.
-Anything I must act on gets the tappable surface itself.
+- Pull requests as the full `https://github.com/<owner>/<repo>/pull/<n>`
+  URL, every time, in chat, reports and emails.
+- Any file, report or issue named in chat carries its direct web URL.
+  Anything the owner must act on gets the tappable surface itself.
 
-**Pull requests especially.** Every PR you cause to exist, or ask me to act
-on, carries its full URL in chat, in the card Report, and in the completion
-email. `git push -u` prints one on stderr, so there is never an excuse.
+## Keep going
+
+- **Do not stop while things are queued.** A turn ends when nothing left is
+  doable by this session: an order written and unopened, a decision settled
+  and unimplemented, or a finished pull request unmerged is queued work.
+- **Only the owner decides what is future work.** Never write a deferral
+  ("next turn", "I'll do that after"). If the next tool call could start it,
+  start it. Something genuinely blocked is reported with the specific
+  missing thing.
+- **Never end a turn with idle capacity.** Before closing, check every
+  launchable order is opened and every finished pull request is landed. The
+  default end-of-turn action is launch, not report.
+- **Narrate until the final merge.** While anything in the batch is in
+  flight, post one status line at each change and keep going; never end a
+  turn silent on "waiting".
+- **If this session can run it, it runs it.** Hand the owner text only for
+  work it genuinely cannot start (another machine, their credentials); then
+  give the exact paste-ready text and name the model.
+- **The queue reaches the owner through its own surface, never printed in
+  chat.** A session still reads the state and acts on it. A finding may
+  appear in chat; a status may not.
+- **End every handoff with exactly what the owner must do next**, as an
+  action, with links, or "nothing needed from you".
 
 ## Drive cheaper
 
-A standing performance instruction for sessions I am driving.
-
-- **Act on what is already established.** Do not re-read a file this session
-  wrote, re-derive a fact already in context, or re-verify something stated.
-- **Subagents are for genuine fan-out only.** One survey that answers a
-  question fully beats three that overlap. A subagent that reads 130KB to
-  produce a list you then do not use is pure waste.
-- **Measure once.** Quoting two contradictory numbers for one thing costs a
-  second measurement AND the paragraph explaining the discrepancy.
-- **Shorter replies.** I read on a phone. The finding and the ask, not the
-  narration of how it was found.
-- **Prefer the cheap instrument:** Grep/Read/Glob over shell probes, one
-  `status --short` over a re-read, a hook's own output over recomputing it.
-
-## End-of-turn framing
-
-Every handoff message ends with exactly what I must do to keep the planned
-flow moving, stated as an action ("fire a session and say work the top card",
-"merge this PR", "push commit X"), with links. No status prose after the ask.
-If nothing is needed from me, say "nothing needed from you."
-
-**Answering a stop hook is the SAME turn. Do not restate the ask.** A hook
-fires after the ask has already been given, so re-applying this rule to the
-continuation duplicates it, Run button and all. Answer the hook in its one
-line and stop.
-
-**A bare `claude` in a command block is not a handoff.** The Run button only
-opens a session; the instruction I actually have to give it is still text I
-must type. Put the words in the sentence, and do not dress the launch up as a
-runnable command.
+- Act on what is established: do not re-read what this session wrote,
+  re-derive a fact in context, or re-verify something stated.
+- Subagents only for genuine fan-out.
+- Measure once.
+- Short replies: the finding and the ask.
+- Prefer Grep, Read and Glob to shell probes.
