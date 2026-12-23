@@ -151,14 +151,24 @@ def rebase_in_progress(repo):
     return (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir()
 
 
+def _stash_top(repo):
+    """The newest stash's sha, or None when there is no stash."""
+    r = git(repo, "rev-parse", "-q", "--verify", "refs/stash")
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
 def stash_push(repo):
+    """Stash the working tree. Returns the new stash's short sha, or None when
+    git saved nothing (dirt only inside a nested repo or submodule): then there
+    is no stash of this run's to pop, and popping would take an older one."""
+    before = _stash_top(repo)
     r = git(repo, "stash", "push", "-u", "-m", STASH_MESSAGE)
     if r.returncode != 0:
         raise SyncError(
             "could not stash local changes: %s" % ((r.stderr or r.stdout).strip()[:240])
         )
-    rr = git(repo, "rev-parse", "--short", "stash@{0}")
-    return rr.stdout.strip() if rr.returncode == 0 else "stash@{0}"
+    after = _stash_top(repo)
+    return after[:8] if after and after != before else None
 
 
 def plan_lines(state, dirty, upstream):
@@ -212,7 +222,10 @@ def reconcile_diverged(repo, branch, upstream, dirty, log):
     stash_ref = None
     if dirty:
         stash_ref = stash_push(repo)
-        log("stashed working tree as " + stash_ref)
+        if stash_ref:
+            log("stashed working tree as " + stash_ref)
+        else:
+            log("nothing stashable (edits inside a nested repo); left in place")
 
     r = git(repo, "rebase", upstream)
     if r.returncode != 0:
@@ -230,7 +243,7 @@ def reconcile_diverged(repo, branch, upstream, dirty, log):
     log("rebased onto " + upstream)
 
     rc = push(repo, branch, upstream, log)
-    if dirty:
+    if stash_ref:
         if restore_stash(repo, stash_ref, log) != 0:
             return 1
     return rc
@@ -475,6 +488,40 @@ def self_test() -> int:
             stashes,
         )
         assert git(local, "stash", "drop").returncode == 0
+        collect.clear()
+
+        # --- diverged, dirty only inside a nested repo (nothing stashable) ---
+        # Status is dirty from a submodule's own edits, `stash push` saves
+        # nothing, and a pop would take an OLDER stash. Only a stash this run
+        # created may ever be popped.
+        sub = local / "sub"
+        sub.mkdir()
+        assert git(sub, "init", "-q").returncode == 0
+        commit_file(sub, "s.txt", "s\n", "sub-1")
+        assert git(local, "add", "sub").returncode == 0
+        assert git(local, "commit", "-q", "-m", "nested").returncode == 0
+        resync(other)
+        commit_file(other, "remote-nested.txt", "rn\n", "remote-nested")
+        assert git(other, "push", "origin", "main").returncode == 0
+        assert git(local, "fetch", "origin").returncode == 0
+        (local / "pre.txt").write_text("older stash\n", encoding="utf-8")
+        assert git(local, "stash", "push", "-u", "-m", "older").returncode == 0
+        (sub / "loose.txt").write_text("nested edit\n", encoding="utf-8")
+        want(is_dirty(local), "fixture: the nested edit makes the tree dirty")
+        want(sync(local, log=log) == 0, "unstashable dirt: exits 0, no false error")
+        want(
+            "older" in git(local, "stash", "list").stdout,
+            "unstashable dirt: the OLDER stash is never popped",
+        )
+        want(
+            (sub / "loose.txt").is_file(),
+            "unstashable dirt: the nested edit is left in place",
+        )
+        want(
+            rev(local) == rev(local, "origin/main"),
+            "unstashable dirt: branch reconciled to origin",
+        )
+        git(local, "stash", "clear")
         collect.clear()
 
         # --- a caller that names no repo is REFUSED, never mis-answered ------
