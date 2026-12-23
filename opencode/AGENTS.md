@@ -18,4 +18,4 @@ to this repo; keep it short and true.
 - `lib/`
 - `plugins/`
 - `rules/`
-- `tools/`
+- `tools/`: only the opencode plugin's test; the framework tools are `../claude/tools/`
