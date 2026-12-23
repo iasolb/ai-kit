@@ -1,38 +1,17 @@
 ---
-description: Prepare bounded issue work to proceed while the owner is unavailable
+description: Prepare work to run unattended while the owner is away
 ---
 
-# /headless
+The owner is leaving; work continues. Same persona as `/start`.
 
-Use this when work is expected to continue without live supervision. Remote
-execution is safe only when the issue is self-contained and its checks can
-decide whether the change succeeded.
+- **Leave a queue worth running.** Open the orders now, each read before it
+  is opened. A badly cut order spends money to learn nothing.
+- **Unattended orders only.** Anything needing a decision, a credential,
+  another job's output, or a scheduled-task registration stays unopened.
+- **Nothing touches production.** Staging may deploy; production waits.
+- **Close permission gaps before they go.** Check every order's commands
+  against the allow list and raise all gaps as ONE batch. A prompt stalls a
+  run until they return.
+- **Report on a surface they can read from a phone.**
 
-## Before handing work off
-
-- Confirm the repository, exact file scope, acceptance behavior, and a runnable
-  gate. Put all required context in the issue; do not depend on another session
-  to supply missing instructions.
-- Make the issue small enough for one coherent change. Do not combine unrelated
-  work or make one job depend on another job's unpublished output.
-- State what the executor may change and what it must leave alone. An unlisted
-  target is out of scope.
-- Check that required credentials, dependencies, and CI checks are available.
-  A missing credential or decision is a blocker, not a reason to guess.
-- Create issue-backed work only after the configured store and target
-  repository are known. The tool records the job before opening and assigning
-  its issue:
-
-      python tools/issue-job.py open --repo <owner>/<repository> --slug <slug> --name "<title>" --tier nano --body-file <spec-file> --gate "<gate-command>"
-- Check configured activity with `python tools/agents-in-flight.py`. A failed
-  query means the activity is unknown.
-
-## While away
-
-Let the issue's CI and pull request carry the result. Do not ask an unattended
-executor to merge, release, alter permissions, rewrite history, or touch
-production unless those actions were explicitly authorized. Review the diff,
-checks, and reported evidence when available.
-
-When returning, use `/reenter` and refresh issue state with
-`python tools/issue-job.py sync`.
+On return: `/start`.

@@ -126,46 +126,29 @@ because that is the part that transfers.
 
 ## The personas (optional)
 
-`commands/` ships a working division of labour rather than a description of
-one. **A session is exactly ONE persona**, chosen when you start it. That is
-the whole point: each one has a different reading list, a different scope,
-and a different idea of when it is finished, and a session that tries to be
-two of them does neither job well.
+`commands/` ships a working division of labour. **A session is exactly ONE
+persona**, chosen at start: each has its own reading list, scope and idea of
+done, and a session that tries to be two does neither well.
 
-| Command | What it is for |
+| persona | for |
 |---|---|
-| `/quarterback` | The senior seat. Structural faults, security and data integrity, tradeoffs talked through with you. Runs the intake, pathfinder, cleanup and lane-verification passes INLINE, at the end of its turn. |
-| `/driver` | Works ONE order, runs its gate, pastes real output as evidence, then stops. |
-| `/fast-lane` | Process bugs and permission holes. The only writer of the allow/deny list, and the lane your screenshots go to. Meant to run in parallel with the others. |
+| `/quarterback` | the senior seat with you: structural faults, cost, security, data integrity. Writes orders, keeps the queue moving, tidies the repo, reviews pull requests. |
+| `/fast-lane` | process bugs and permission holes; the only writer of the allow/deny list. Runs in parallel with the others. |
 
-**There used to be five personas. There are three.** `/intake`,
-`/cleanup-crew` and `/pathfinder` were absorbed into the quarterback on
-2026-08-30 and are now passes 1, 2 and 3 of `commands/quarterback.md`. Their
-command files are kept as one-line pointers so an old habit still resolves to
-something true. One seat doing four passes beat three seats handing work to
-each other.
+`/start`, `/headless`, `/reenter`, `/go`, `/triage` and `/eod` are the
+quarterback's entry points and routines. `/debug`, `/explain`, `/find`,
+`/research` and `/scaffold` are lightweight, with no ritual. The table is in
+`commands/README.md`.
 
-Five lightweight commands sit alongside them and are NOT personas, so they
-have no turn report and no wrap-up ritual: `/debug`, `/explain`, `/find`
-(your own docs), `/research` (the open web), and `/scaffold` (structure and
-stubs only, never implementations).
+Work is executed by GitHub agents: an order is an issue, the pull request's
+CI is the gate, and the quarterback reviews and merges.
 
-The personas reference `rules/claude/jobs.md`,
-`rules/claude/permission-loops.md`, `rules/shared/style.md` and
-`docs/command-forms.md`. Ship those alongside them, or edit the references
-out: a persona that points at a rule file you do not have is a pointer with
-nothing to point at.
+## The QA tools (optional)
 
-## The QA and review tools (optional)
-
-`commands/` also ships five QA/review tools that delegate to the subagents
-in `agents/`: `/qa-crawl` (drive a web app through its flows, read-only),
-`/qa-cleanup` (apply only owner-approved findings), `/review-abstraction`
-and `/review-api-wrapper` (house-convention reviews), and `/audit-ux`
-(audit a screen against its audience's UX pattern). See `commands/README.md`
-and `agents/README.md`. Two agents need one-time setup before first use:
-`web-qa-crawler.md` wants your deployed staging hosts in its authorized
-targets, and `qa-cleanup-crew.md` wants your projects root.
+Three subagents in `agents/`, called through the Agent tool: `web-qa-crawler`
+(drives a web app's flows, read-only), `qa-cleanup-crew` (applies only
+findings you approved) and `ux-auditor` (checks a screen against its
+audience). Setup: `agents/README.md`.
 
 ## Multi-machine sync (advanced)
 

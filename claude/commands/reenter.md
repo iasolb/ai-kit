@@ -1,23 +1,18 @@
 ---
-description: Resume work from a written handoff without re-deriving its findings
+description: Continue from the last session's handoff file without re-deriving it
 ---
 
-# /reenter
+Continue work a previous session handed over. Same persona as `/start`; the
+bearing comes from a file, not the owner.
 
-Continue from a handoff left by a previous session.
+1. **Title** the session `QUARTERBACK`.
+2. **Read only the handoff**: the newest `reports/*-reentry.md`, or the one
+   named. Treat its findings as established; do not hunt for corroboration.
+3. **Run its FIRST ACT block verbatim.** No such block means a defective
+   handoff: say so, then do `/start` steps 2 and 4.
+4. **Re-read cost** (`tools/usage.py`) even if the file quotes it.
+5. **Continue** the work it names, in its order.
 
-1. Read the handoff file named by the user, or the clearly identified latest
-   handoff in the repository. Treat its recorded measurements as the previous
-   session's evidence, not as current state for facts that can change.
-2. Run the handoff's first-action steps in their stated order. If it has no
-   first-action steps, inspect the repository and issue state before continuing.
-3. Refresh issue-backed job state with `python tools/issue-job.py sync` when
-   configured, and check active agent work with
-   `python tools/agents-in-flight.py`.
-4. Verify mutable facts that affect the next action: branch status, open pull
-   requests, current checks, and any stated usage limit.
-5. Continue only the unfinished work named by the handoff. Preserve settled
-   decisions unless new evidence contradicts them, and record that evidence.
-
-Do not repeat completed work or report an agent as idle when its status could
-not be checked.
+Do not re-litigate its settled decisions. Do not re-run finished work: the
+branch and the pull request own whether it landed. Do not trust the file
+about other machines.
