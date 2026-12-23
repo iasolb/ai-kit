@@ -1,16 +1,4 @@
-[submodule "claude-workbench"]
-	path = claude-workbench
-	url = https://github.com/iasolb/claude-workbench.git
-	branch = main
-[submodule "opencode-workbench"]
-	path = opencode-workbench
-	url = https://github.com/iasolb/opencode-workbench.git
-	branch = main
 [submodule "ai-memory-bank"]
 	path = ai-memory-bank
 	url = https://github.com/iasolb/ai-memory-bank.git
 	branch = windows
-[submodule "n8n-workbench"]
-	path = n8n-workbench
-	url = https://github.com/iasolb/n8n-workbench.git
-	branch = main
