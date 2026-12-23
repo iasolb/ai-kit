@@ -1,0 +1,37 @@
+# Skipped paths are test fixtures of made-up paths: every line is a fixture.
+
+[skip]
+paths = [
+    "claude/tools/guard-matrix.sh",
+    "opencode/tools/guard-plugin-matrix.mjs",
+]
+
+[[allow]]
+file = "claude/install/mac.sh"
+path = "/Users/you/claude"
+reason = "placeholder home folder in install instructions"
+
+[[allow]]
+file = "claude/install/windows.ps1"
+path = 'C:\Users\You'
+reason = "placeholder home folder in install instructions"
+
+[[allow]]
+file = "n8n/README.md"
+path = "/home/node/.n8n"
+reason = "container path inside the n8n image"
+
+[[allow]]
+file = "n8n/README.md"
+path = "/home/node/.n8n/database.sqlite"
+reason = "container path inside the n8n image"
+
+[[allow]]
+file = "n8n/docker-compose.yml"
+path = "/home/node/.n8n"
+reason = "container path inside the n8n image"
+
+[[allow]]
+file = "tools/toon.py"
+path = "C:/Users/x"
+reason = "self-test fixture"
