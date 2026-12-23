@@ -28,6 +28,10 @@ not train is read from the provider's privacy section, never assumed
   restate it. Two tiers, literal edits and comprehension, each on a free
   model where one passes the bench. Raising a tier is the owner's call. A
   session that meets a model error does not route around it.
+- **A session never makes a model decision, including "do not switch".**
+  When a pick is open, it lays out the options with their evidence (price,
+  bench result, wait time) in a form, and the owner picks. Reading "not that
+  one" as "none" is a decision, so it is not allowed.
 - `docs/work-routing.md` is the ladder: plain code, a cheap model over HTTP,
   an agent session, a quarterback. Use the lowest rung that does the job; an
   agent session costs a large fixed preamble.
