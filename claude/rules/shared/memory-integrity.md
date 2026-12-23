@@ -1,99 +1,102 @@
 # Memory integrity
 
-Anti-drift rules for a memory repo, every session, every machine. These exist
-because a memory that quietly disagrees with itself is worse than no memory:
-you will act on the wrong half with full confidence.
+Anti-drift rules, every session.
 
-1. **I outrank memory.** On conflict between something I just said and
-   something a file says: say so, fix the file in the same turn (quote me,
-   date it), then continue. If I repeat a correction, that means copies
-   survived somewhere; grep the whole repo before replying.
+1. **The owner outranks memory.** On conflict, say so, fix the file that
+   turn (quote them, date it), then continue. A repeated correction means
+   copies survived: grep the whole repo before replying.
 
-2. **Verify capability claims.** Any "X can do Y" carries how and when it was
-   verified, or it is UNVERIFIED and nothing builds on it. Same for chat
-   answers about tooling: test it, check the product docs, or cite a line in
-   an acceptance report; otherwise say UNVERIFIED out loud. The verified
-   answer takes seconds; the plausible one costs hours.
+2. **Verify capability claims.** "X can do Y" carries how and when it was
+   verified, or it is UNVERIFIED and nothing builds on it. Evidence is a doc
+   URL, a command whose output is quoted, or "the owner observed it on
+   <date>". "Registered and deployed" is not evidence it works.
+   - Never infer that something did not happen from a missing record; that
+     is evidence about the recorder.
+   - When the owner says a thing is broken, that is the finding: find the
+     mechanism, do not defend the config.
+   - **Our own tools too.** Ask what a tool prints when the thing is broken;
+     if the same thing, it is not an instrument. Ask whether it can answer
+     the question at all. Prove a new assertion by breaking the behaviour,
+     watching it go red, then restoring it. Prefer an exit code to prose.
+   - **No tool scrapes another tool's human-facing output.** A regex miss
+     becomes `None`, reported as a calm wrong answer. Read a state file or a
+     machine-readable flag. Where a scrape is unavoidable, its parser gets a
+     self-test fixture of the callee's REAL output, pasted and dated, and a
+     parser that finds nothing says so distinctly from "there is nothing".
 
-   **This is the most-broken rule in any setup like this**, and the failure
-   always has the same shape: a plausible mechanism gets written down in the
-   voice of an observation, and the next session builds on it. Consequences
-   that are not optional:
+3. **One fact, one place.** Load-bearing facts live in one file; others link
+   to it; a correction fixes every copy in one commit.
+   - Write the path, not the sentence.
+   - A pointer with nothing to point at becomes a copy: if the target does
+     not exist, create its home first.
+   - Two spellings of one fact is a bug even when both are right today.
+   - The repo holds mostly POINTERS INTO THE STORES, spelled
+     `store:facts/<subject>/<key>`; `tools/ptr.py --check` refuses rotten
+     ones; which store owns what is `docs/pointer-shape.md`.
+   - Some facts live outside the repo. GitHub owns pull-request state: point
+     at the URL or ask `gh pr list`, never assert it in a file.
 
-   - No claim about this framework's behaviour goes in a file or in chat
-     without either a doc URL, a command whose output is quoted, or "observed
-     on <date>". Nothing else counts as evidence, and "it is registered and
-     deployed" is not evidence that it works.
-   - **Never infer that something did not happen from the absence of a
-     record. That is evidence about the recorder.** A log with no rows may
-     mean a quiet night or a dead logger, and those look identical.
-   - When I say a thing is broken, my observation is the finding. Do not open
-     by defending the config; go find the mechanism.
+4. **Finished work is deleted, not annotated.** A completed arc leaves the
+   queue; a finished order is deleted (its store row and git keep it).
+   "DONE", "COMPLETE", "retired, see below" keep the bytes and add more. Move
+   any decision-changing sentence to its permanent home first. Exception:
+   superseded text may stay beneath its replacement when dated and
+   explicitly dead. Retiring machinery includes fixing every claim it
+   backed, same session.
 
-3. **One fact, one place.** Load-bearing facts live in one file; everything
-   else links to it. A correction greps for every copy and fixes them in one
-   commit.
+5. **Corrections are commits.** A fact, constraint or preference the owner
+   states is committed that session, before the task continues.
 
-   **Stated as an obligation on the writer: if it can be a pointer it should
-   be.**
+6. **Machinery ships with its test.** The acceptance report is the system
+   gate: core capabilities PASS only when the owner observed them. Work on
+   hooks, tasks, permissions or the operating model adds or re-runs its line;
+   a broken line flips to FAIL until re-passed.
 
-   - **Name the file, do not restate its contents.** If a sentence you are
-     about to write is recoverable from a file that already exists, write the
-     path instead of the sentence. One pointer beats a paraphrase that can
-     drift, and every drifted copy started as a helpful restatement.
-   - **A pointer with nothing to point at becomes a copy.** So the test is not
-     "did I write a pointer", it is **"does the thing I am pointing at exist
-     yet?"** If it does not, create the permanent home first, then point at
-     it. If the fact deserves no permanent home, it deserves no words either.
-   - **Two spellings of one fact is a bug even when both are correct today.**
-     Superseded text stays beneath its replacement for provenance, which is
-     not a second copy: it is dated and explicitly dead. An undated parallel
-     statement is.
-   - **Some facts live OUTSIDE this repo, and pull-request state is the one
-     that keeps biting.** The forge owns whether a pull request exists, is
-     open, or is merged. No file here may assert it; point at the URL, or ask
-     the API, which is one read-only call. A state you did not read is a state
-     you are guessing.
+7. **Write terse.** Fewest words that stay unambiguous. Bullets over
+   narrative, one-line description up top, history only when it changes
+   future behaviour. A new file needs a reason it cannot be a line elsewhere.
 
-4. **Teardowns sweep claims.** Retiring machinery includes fixing every claim
-   that machinery backed, in the same session.
+8. **Fix memory-repo issues on sight**: settings, hooks, scheduled
+   automation, gitignore coverage. Unambiguous fixes are applied, committed
+   and pushed that session; judgement calls become a note. Exception: the
+   permission allow/deny list has ONE writer, fast-lane; everyone else adds a
+   line to its INBOX. Does not extend to project code, GitHub writes, or
+   anything needing explicit permission.
 
-   **FINISHED WORK IS DELETED, NOT ANNOTATED.** This is the disposal half of
-   rule 3 and it applies to every queue and every memory file, every pass.
+9. **Volatile material never lands in always-loaded files.** They are
+   prompt-cached for every concurrent session; each edit invalidates the
+   shared prefix. Incident history goes to `docs/`, per-machine command
+   spellings to the machine's table, facts about the owner and projects to
+   `memory/`, status to the queue, finished work nowhere. Condensing
+   always-loaded files lands as ONE commit.
 
-   - **A completed arc leaves the queue entirely.** Its home is `memory/` and
-     its cards. A priority list carrying an item whose headline reads COMPLETE
-     is not a priority list.
-   - **A card that is `done` and reported leaves `queue/jobs/` for `done/`.**
-     The hooks glob the top level only, so an unarchived finished card is
-     reported as live work forever.
-   - **Annotating is the failure mode, not the fix.** "DONE", "COMPLETE",
-     "retired, see below" all keep the bytes and add more. Delete the item
-     and, if anything about it would change a future decision, move that one
-     sentence to its permanent home first.
-   - **The exception is narrow:** superseded text stays beneath its
-     replacement when it is dated and explicitly dead, because that is
-     provenance. Text that merely finished is not provenance.
+## Surface growth
 
-5. **Corrections are commits.** If I state a fact, constraint, or preference,
-   it is committed to memory that session, before the task continues.
-   Chat-only corrections do not exist.
+Stale files are the largest source of wasted tokens: wrong context that
+reads as current. A new file, tool or report is a cost charged to every
+future session; add one only for tangible efficiency, and give every new
+area a pointer from something already loaded, same turn.
+`tools/litter-check.py` enforces it at session start; temporary files carry
+`expires: YYYY-MM-DD`.
 
-6. **Machinery ships with its test.** A named acceptance report is the system
-   test gate, and a line goes green only when I observed it. Any card touching
-   hooks, permissions, or the operating model adds or re-runs its acceptance
-   line. A broken line flips to FAIL and the framework is degraded until it is
-   re-passed.
+**Fog of war.** Only the quarterback sees the whole system; every other
+agent discovers what it needs as it goes. So rules must CAUSE correct
+behaviour: if a blind agent following one literally would do the right
+thing, it is a rule; otherwise make it a mechanism, a gate, an exit code or
+a pointer.
 
-7. **Write terse.** Chat and memory: fewest words that stay unambiguous.
-   Memory files are bullets over narrative, a one-line description up top, and
-   history only when it changes future behaviour. A new file needs a reason it
-   cannot be a line in an existing one.
+## The shape is a shared database
 
-8. **Fix memory-repo issues immediately, do not just report them.** Scoped to
-   this repo's own machinery: hooks, scheduled automation, gitignore coverage,
-   and the permission list (but see `rules/claude/permission-loops.md`, which gives
-   the permission list a single owner). Anything with an unambiguous fix gets
-   applied in the same session, committed and pushed. Judgment calls get
-   flagged as a note instead of forced through. This does not extend to code
-   outside this repo, to remote writes, or to anything a safety rule covers.
+- **Schemas, not files**, for anything a tool reads: queue state, order
+  status, verdicts, cost per run, model outcomes.
+- **Between the machines, not on one.** A per-machine file cannot be
+  authoritative.
+- **Prose is for one thing:** prompts injected into agents. Everything else
+  is a candidate for a table, a command, a script or a workflow.
+- **A local store never answers a question about another machine.** The
+  owner of the fact decides ("is it running" is the executor's; "did it
+  land" is the branch's). Resolve it with a command that asks the owner and
+  exits nonzero when it cannot ask; "could not ask" is never "nothing
+  there". Test for any new state: could two machines disagree about it? Then
+  it is a row in a shared store.
+- **Rows hold pointers and queries, not content** (`docs/pointer-shape.md`).
