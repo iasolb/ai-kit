@@ -1,10 +1,10 @@
 # ai-kit
 
 Small standalone tools for working with AI coding agents, taken from a setup
-that runs Claude Code and opencode agents every day. Each file in `tools/` runs
-on its own with plain Python 3 (tested on 3.13) and carries a `--self-test`.
-These are the working copies, rough edges included, kept in sync with the
-private originals automatically.
+that runs Claude Code and opencode agents every day. Every tool lives in
+`claude/tools/`; the ones below run on their own with plain Python 3 (tested
+on 3.13) and each carries a `--self-test`. These are the working copies, rough
+edges included.
 
 ## Tools
 
@@ -20,7 +20,7 @@ private originals automatically.
 | `find-duplicates.py` | Finds the same paragraph written in two places across your markdown (agent instructions, docs, notes), skipping code blocks, tables and text marked superseded. Run it with `--root <repo> --paths docs rules`; needs `toon.py` beside it. |
 | `litter-check.py` | Lists the files that said they were temporary and outlived it: an `expires: YYYY-MM-DD` line near the top, a handoff brief superseded by a newer one, a stray script at the repo root. Reports, never deletes. `--root <repo>`; its lane check needs the setup it came from and says so when skipped. |
 
-Try one: `python tools/gatefloor.py --self-test`
+Try one: `python claude/tools/gatefloor.py --self-test`
 
 ## Layout
 
@@ -28,10 +28,9 @@ One folder per agent harness, each with its own README and installer:
 
 | folder | what it holds |
 |---|---|
-| `claude/` | Claude Code: agents, slash commands, hooks, rules, settings, install scripts |
+| `claude/` | Claude Code: agents, slash commands, hooks, rules, settings, install scripts, and every tool (`claude/tools/`) |
 | `opencode/` | opencode: config, agents, commands, the shell-form guard plugin |
 | `n8n/` | n8n: the compose file and setup script |
-| `tools/` | standalone agent tools (table above) |
 
 These were three separate repos (`claude-workbench`, `opencode-workbench`,
 `n8n-workbench`), folded in 2026-12-23. The real tooling is moving here from a
