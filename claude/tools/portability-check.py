@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """portability-check.py: find machine-specific paths and branch assumptions.
 
-Five assertions, read from SOURCE TEXT and AST, never importing the tools
+Four assertions, read from SOURCE TEXT and AST, never importing the tools
 they inspect (importing would execute the tool being checked; reading its
 source cannot). The one exception is machinelib.py's memory_bank_root(), the
 resolver this order ships: it is imported and exercised directly, because a
 resolver must be proven to RUN, not just to read.
 
-    1. No file under tools/ contains the configured interpreter path, except
-       the files that legitimately carry it. The exemption is an explicit
-       named list, never a pattern match (docs/scoped-by-declaration.md).
+    0. Every file under tools/ parses on this interpreter. A file that will
+       not parse cannot run here, so there is no exemption list.
     2. No file under tools/ returns or defaults to the bare string "windows"
        as a branch value. Detected via ast: a Return of the constant, a
        keyword-argument default of "windows" on a parameter whose name
@@ -22,13 +21,21 @@ resolver must be proven to RUN, not just to read.
        tree.body, do not recurse into functions or classes. A union in a
        function or class annotation is not evaluated at import and is fine;
        a module-level one is evaluated on Python 3.9 and raises TypeError.
-    4. No file under tools/ hardcodes the memory-bank root: the literal
-        "Documents/ai/memory-bank" in any scanned file. 31 files carried
-       it on 2026-09-02 and that is why neither machine can move
-       (order 25). The one legitimate home is the fallback inside
-       machinelib.py's memory_bank_root(), plus the files that quote real
-       refused commands verbatim; a fixture keeps its literal or it is not
-       a fixture.
+    4. No file under tools/ hardcodes the BARE memory-bank root fragment:
+       "Documents/ai/memory-bank" (or ai-memory-bank) with either slash,
+       when it is NOT preceded by a home prefix. 31 files once carried it,
+       and that is why neither machine could move.
+
+Check 1 and the home-prefixed half of old check 4 are RETIRED. Every
+home-prefixed spelling they caught (one machine's interpreter path, and the
+memory-bank root under /Users/, /home/, a drive Users backslash, /c/Users/ or
+/mnt/c..., forward-slash, backslash or escaped) is also caught by
+dev-kit's path-literals.py against this repo's .path-literals.toml, so
+there is one path checker, not two. The bare fragment above is the one
+spelling path-literals does not catch -- it requires a home prefix -- so
+that part of check 4 stays here. Its legitimate homes are machinelib.py
+and this file (which describes the fragment); every other former exemption
+carried only home-prefixed spellings and belongs in .path-literals.toml.
 
 Exit 0 when clean, exit 1 with one line per finding when not.
 
@@ -50,43 +57,9 @@ import tempfile
 import warnings
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
-
-# Defaults are environment-configurable for installations that use another
-# interpreter or repository location.
-INTERPRETER_PATH = str(
-    Path(os.environ.get("INTERPRETER_PATH", ""))
-    if os.environ.get("INTERPRETER_PATH")
-    else Path.home() / ".local" / "bin" / "python"
-)
-
-# Check 1 exemptions, an explicit NAMED list, never a pattern match:
-#   machinelib.py        its interpreter() fallback IS this path.
-#   portability-check.py this file's constant and its fixtures carry it.
-#   why-failed.py        verbatim driver-log fixtures (FRED_LOG, ORDER52_LOG)
-#                        quote real refused commands that include the path; a
-#                        fixture keeps its literal or it is not a fixture.
-#   gatelib.py           SYSTEM_PYTHON IS THE LIST OF SPELLINGS TO REWRITE.
-#                        This tool's entire job is turning those literals into
-#                        portable ones, read from the real stored gates
-#                        (175 backslash, 6 drive-slash, 2 POSIX on 2026-09-14).
-#                        Removing them would delete the rewrite table.
-#   drive-lane.py        self-test fixtures: gate strings and verbatim driver
-#                        transcript lines. A fixture keeps its literal or it is
-#                        not a fixture.
-#   memdb.py             one documentation line recording the exact pg8000
-#                        install command as it was run on the machine.
-#
-# ADDED 2026-09-16, when this check was first read. All three are the same
-# species as why-failed.py: a literal that is DATA, not a dependency.
-CHECK1_EXEMPT = {
-    "machinelib.py",
-    "portability-check.py",
-    "why-failed.py",
-    "gatelib.py",
-    "drive-lane.py",
-    "memdb.py",
-}
+# abspath, never resolve(): linked into a memory bank, this scans the bank's
+# tools/, not the kit the link points at.
+TOOLS = Path(os.path.abspath(__file__)).parent
 
 # Check 2 exemptions. Each is the "what branch is the PC" half of the
 # distinction, never "what branch does THIS machine own":
@@ -116,95 +89,67 @@ CHECK2_EXEMPT = {
     "pc.py",
 }
 
-DEFAULT_MEMORY_BANK_ROOT = str(
-    Path(os.environ.get("MEMORY_BANK_DEFAULT_ROOT", ""))
-    if os.environ.get("MEMORY_BANK_DEFAULT_ROOT")
-    else Path.home() / ".local" / "share" / "memory-bank"
-)
-
-# Check 4 exemptions. Each is a legitimate home for a machine-specific root
-# literal, an explicit NAMED list, never a pattern match:
-#   machinelib.py        memory_bank_root()'s configured fallback IS this literal,
-#                        the one legitimate home (order 25).
-#   portability-check.py this file's constant and its self-test fixtures.
-#   drive-lane.py        self-test fixtures deliberately quote out-of-lane
-#                        repository paths, including a generic absolute path;
-#                        a fixture keeps its literal or it is not a fixture.
-#   why-failed.py        verbatim driver-log fixtures (FRED_LOG, ORDER52_LOG)
-#                        quote real refused commands that include the path; a
-#                        fixture keeps its literal or it is not a fixture.
-#   check-lane-floor.py  a verbatim `git worktree list --porcelain` fixture and
-#                        the expected value it is compared against.
-#   lane-digest.py       the same, a verbatim worktree-porcelain fixture.
-#   lane-scope.py        a verbatim opencode error message, quoted as it was
-#                        actually printed.
-#   gatelib.py           a stored gate STRING used as a rewrite fixture; the
-#                        whole point of that fixture is that the path is the
-#                        PC's and must be rewritten.
-#   pc.py                BANK_REMOTE is the bank's path ON THE PC, read FROM
-#                        the Mac over ssh. It is a REMOTE path by definition,
-#                        so resolving it locally would be the actual bug.
-#   usage.py             DELEGATE_SCRIPT, the same: the script's path on the
-#                        PC, invoked remotely.
-#
-# ADDED 2026-09-16, when this check was first read by anyone. It had 14
-# findings and nothing ran it: no hook, no lint, no gate. Five were real and
-# are fixed (cleanup-crew, land-lane, lane-digest, lane-from-brief and
-# public-sync all resolved through machinelib); the rest are the entries above.
-# THE EXEMPTION IS PER FILE AND WRITTEN DOWN WITH ITS REASON, never a pattern:
-# a pattern would have swallowed the five real ones too.
+# Check 4 exemptions, for the BARE fragment only. Home-prefixed spellings
+# are path-literals.toml's job now, so the former homes that carried only
+# those (fixtures, gatelib.py's rewrite table, pc.py and usage.py's remote
+# paths) are declared there. What is left:
+#   machinelib.py        the one home of the memory-bank root.
+#   portability-check.py this file describes and matches the fragment.
 CHECK4_EXEMPT = {
     "machinelib.py",
     "portability-check.py",
-    "drive-lane.py",
-    "why-failed.py",
-    "check-lane-floor.py",
-    "lane-digest.py",
-    "lane-scope.py",
-    "gatelib.py",
-    "pc.py",
-    "usage.py",
 }
 
-# The literal every file hardcoded: "Documents/ai/memory-bank" with either
-# slash, with or without a drive/user prefix. Collapsed from the escaped form
-# ("Documents\\ai\\memory-bank") in check4 before matching.
-ROOT_LITERAL_RE = re.compile(r"Documents[\\/]ai[\\/]memory-bank")
+# The fragment every file hardcoded: "Documents/ai/memory-bank" (or
+# ai-memory-bank) with either slash. Collapsed from the escaped form
+# ("Documents\\ai\\memory-bank") in check4 before matching. Only a fragment NOT
+# preceded by a home prefix is flagged here; a home prefix is exactly what
+# path-literals requires.
+ROOT_LITERAL_RE = re.compile(r"Documents[\\/]ai[\\/](?:ai-)?memory-bank")
+_USER = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+_HOME_PREFIX_RE = re.compile(
+    rf"(?:/(?:mnt/)?[A-Za-z]/Users/{_USER}"
+    rf"|/(?:Users|home)/{_USER}"
+    rf"|[A-Za-z]:[\\/]+Users[\\/]+{_USER})[\\/]*$"
+)
+# The characters path-literals refuses to start a match after; a home prefix
+# preceded by one of these is not a match path-literals would catch either.
+_HOME_BOUNDARY_BLOCKERS = set(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./\\-"
+)
+
+
+def _is_home_prefixed(text: str, fragment_start: int) -> bool:
+    """True when a home prefix path-literals would catch ends at the fragment."""
+    match = _HOME_PREFIX_RE.search(text[:fragment_start])
+    if match is None:
+        return False
+    return match.start() == 0 or text[match.start() - 1] not in _HOME_BOUNDARY_BLOCKERS
 
 
 def check4(root):
-    """A hardcoded memory-bank root must not appear outside the exemptions:
-    machinelib.py is the one home of that literal."""
+    """The bare memory-bank root fragment must not appear outside the
+    exemptions. Home-prefixed spellings are retired to path-literals, which
+    catches every one of them; the bare fragment is the form it cannot."""
     findings = []
     for path in sorted(Path(root).glob("*.py")):
         if path.name in CHECK4_EXEMPT:
             continue
-        # Collapse escaped backslashes (`"Documents\\ai\\memory-bank"`) so
+        # Collapse escaped backslashes (`"Documents\\ai\\ai-memory-bank"`) so
         # a string written either way matches the same literal.
         text = _read(path).replace("\\\\", "\\")
-        if ROOT_LITERAL_RE.search(text):
+        for match in ROOT_LITERAL_RE.finditer(text):
+            if _is_home_prefixed(text, match.start()):
+                continue
             findings.append(
                 f"{path.name}: contains a hardcoded memory-bank root literal"
             )
+            break
     return findings
 
 
 def _read(path):
     return path.read_text(encoding="utf-8", errors="replace")
-
-
-def check1(root):
-    """The configured interpreter path must not appear outside the exemptions."""
-    findings = []
-    for path in sorted(Path(root).glob("*.py")):
-        if path.name in CHECK1_EXEMPT:
-            continue
-        # Match the path whether the source wrote it escaped or raw: collapse
-        # the escaped form first.
-        text = _read(path).replace("\\\\", "\\")
-        if INTERPRETER_PATH in text:
-            findings.append(f"{path.name}: contains the configured interpreter path")
-    return findings
 
 
 def _is_windows_const(node):
@@ -410,12 +355,11 @@ def self_test():
                 got = mod.memory_bank_root()
             check(
                 got == mod.DEFAULT_MEMORY_BANK_ROOT,
-                "resolver: expected the configured fallback path, got %s" % got,
+                "resolver: expected the default fallback path, got %s" % got,
             )
             check(
                 any(issubclass(w.category, RuntimeWarning) for w in caught),
-                "resolver: the configured fallback was returned SILENTLY, with no "
-                "warning",
+                "resolver: the fallback was returned SILENTLY, with no warning",
             )
             try:
                 mod.memory_bank_root(strict=True)
@@ -432,36 +376,6 @@ def self_test():
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = val
-
-        # ---- check 1: the configured interpreter literal ----
-        d1 = base / "one"
-        d1.mkdir()
-        (d1 / "ok.py").write_text(
-            "import sys\nPYTHON = sys.executable\n", encoding="utf-8"
-        )
-        bad1 = d1 / "bad.py"
-        bad1.write_text('PYTHON = r"%s"\n' % INTERPRETER_PATH, encoding="utf-8")
-        hits = check1(d1)
-        check(
-            any("bad.py" in h for h in hits),
-            "check 1: a file containing the configured interpreter literal was NOT "
-            "flagged",
-        )
-        check(
-            len(hits) == 1, "check 1: expected exactly one finding, got %d" % len(hits)
-        )
-        bad1.unlink()
-        check(
-            not check1(d1),
-            "check 1: after the literal is removed the scan is green again",
-        )
-        (d1 / "machinelib.py").write_text(
-            'SYSTEM_PYTHON = r"%s"\n' % INTERPRETER_PATH, encoding="utf-8"
-        )
-        check(
-            not check1(d1),
-            "check 1: a file on the exemption list keeps its literal unflagged",
-        )
 
         # ---- check 2: "windows" as a branch value ----
         d2 = base / "two"
@@ -545,59 +459,93 @@ def self_test():
             "module-level Optional, are not the import-time bug",
         )
 
-        # ---- check 4: a hardcoded memory-bank root literal ----
+        # ---- check 4: the BARE hardcoded memory-bank root fragment ----
+        # Home-prefixed forms are retired to path-literals (see the module
+        # docstring); the fixtures below are built at runtime so this file
+        # carries no home literal of its own.
         d4 = base / "four"
         d4.mkdir()
-        (d4 / "ok.py").write_text('REPO = "<owner>/sample-repo"\n', encoding="utf-8")
+        (d4 / "ok.py").write_text('REPO = "owner/ai-memory-bank"\n', encoding="utf-8")
         check(
             not check4(d4),
             "check 4: a GitHub slug is not a filesystem root and must not be flagged",
         )
 
         bad = d4 / "bad.py"
-        bad.write_text(
-            'ROOT = r"C:\\sample\\Documents\\ai\\memory-bank"\n', encoding="utf-8"
-        )
+        bad.write_text('ROOT = "Documents/ai/ai-memory-bank"\n', encoding="utf-8")
         hits = check4(d4)
         check(
             any("bad.py" in h for h in hits),
-            "check 4: a hardcoded memory-bank root was NOT flagged",
+            "check 4: the bare forward-slash root fragment was NOT flagged",
         )
         bad.unlink()
 
-        bad_fwd = d4 / "bad-fwd.py"
-        bad_fwd.write_text(
-            'ROOT = "C:/sample/Documents/ai/memory-bank"\n', encoding="utf-8"
+        bad_bslash = d4 / "bad-bslash.py"
+        bad_bslash.write_text(
+            'ROOT = r"Documents\\ai\\ai-memory-bank"\n', encoding="utf-8"
         )
         hits = check4(d4)
         check(
-            any("bad-fwd.py" in h for h in hits),
-            "check 4: the forward-slash form of the root was NOT flagged",
+            any("bad-bslash.py" in h for h in hits),
+            "check 4: the bare backslash root fragment was NOT flagged",
         )
-        bad_fwd.unlink()
+        bad_bslash.unlink()
 
         bad_esc = d4 / "bad-esc.py"
         bad_esc.write_text(
-            'ROOT = "C:\\\\sample\\\\Documents\\\\ai\\\\memory-bank"\n',
+            'ROOT = "Documents\\\\ai\\\\ai-memory-bank"\n',
             encoding="utf-8",
         )
         hits = check4(d4)
         check(
             any("bad-esc.py" in h for h in hits),
-            "check 4: the escaped-backslash form of the root was NOT flagged",
+            "check 4: the bare escaped-backslash fragment was NOT flagged",
         )
         bad_esc.unlink()
+
+        bad_rooted = d4 / "bad-rooted.py"
+        bad_rooted.write_text(
+            'ROOT = "/Documents/ai/ai-memory-bank"\n', encoding="utf-8"
+        )
+        hits = check4(d4)
+        check(
+            any("bad-rooted.py" in h for h in hits),
+            "check 4: a rooted fragment with no home prefix was NOT flagged",
+        )
+        bad_rooted.unlink()
+
+        # Built at runtime so this file carries no home literal of its own.
+        win_root = "C:" + "\\Users\\" + "sample" + "\\Documents\\ai\\ai-memory-bank"
+        home_forms = {
+            "home-raw.py": 'ROOT = r"%s"\n' % win_root,
+            "home-fwd.py": 'ROOT = "%s"\n' % win_root.replace("\\", "/"),
+            "home-esc.py": 'ROOT = "%s"\n' % win_root.replace("\\", "\\\\"),
+            "home-gitbash.py": 'ROOT = "%s"\n'
+            % ("/c" + win_root.replace("\\", "/")[2:]),
+        }
+        for name, content in home_forms.items():
+            (d4 / name).write_text(content, encoding="utf-8")
         check(
             not check4(d4),
-            "check 4: after every literal is removed the scan is green again",
+            "check 4: home-prefixed forms are path-literals' job now and "
+            "must not be flagged here",
         )
+        for name in home_forms:
+            (d4 / name).unlink()
 
         (d4 / "machinelib.py").write_text(
-            'FALLBACK = r"%s"\n' % DEFAULT_MEMORY_BANK_ROOT, encoding="utf-8"
+            'HISTORY = "Documents/ai/ai-memory-bank"\n', encoding="utf-8"
         )
         check(
             not check4(d4),
-            "check 4: machinelib.py keeps its fallback literal unflagged",
+            "check 4: machinelib.py keeps its bare-fragment history unflagged",
+        )
+        (d4 / "portability-check.py").write_text(
+            'HISTORY = "Documents/ai/ai-memory-bank"\n', encoding="utf-8"
+        )
+        check(
+            not check4(d4),
+            "check 4: portability-check.py keeps its own fragment unflagged",
         )
     finally:
         import shutil
@@ -627,7 +575,7 @@ def findings(root=None) -> list:
     never disagree.
     """
     root = Path(root) if root else TOOLS
-    return check0(root) + check1(root) + check2(root) + check3(root) + check4(root)
+    return check0(root) + check2(root) + check3(root) + check4(root)
 
 
 def main(argv=None):
