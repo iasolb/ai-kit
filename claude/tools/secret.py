@@ -101,6 +101,17 @@ def secret_names(conf: dict[str, str] | None = None) -> tuple[str, ...]:
     return names
 
 
+def name_refusal(name: str, conf: dict[str, str] | None = None) -> str | None:
+    """Why `name` may not be stored, staged or sent; None when it is declared."""
+    try:
+        names = secret_names(conf)
+    except ValueError as exc:
+        return str(exc)
+    if name not in names:
+        return f"{name} is not a declared secret; add it to SECRET_NAMES."
+    return None
+
+
 def remotes(conf: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
     """WHERE `send` DELIVERS, declared (docs/scoped-by-declaration.md):
     SECRET_REMOTES, ssh alias -> (remote interpreter, this tool's path there).
@@ -662,6 +673,36 @@ def self_test() -> int:
             want("a SECRET_NAMES entry that is not a name is refused", False)
         except ValueError:
             want("a SECRET_NAMES entry that is not a name is refused", True)
+        want(
+            "a declared name has no refusal", name_refusal("TWO_KEY", conf_only) is None
+        )
+        want(
+            "an undeclared name is refused",
+            "not a declared secret" in (name_refusal("LD_PRELOAD", conf_only) or ""),
+        )
+        want(
+            "a malformed SECRET_NAMES refuses every name",
+            name_refusal("OK", {"SECRET_NAMES": "OK, rm -rf"}) is not None,
+        )
+        # `set` must check the allowlist too: `exec` injects every *_REF into
+        # the child's environment, so an undeclared LD_PRELOAD_REF would load
+        # a library into every agent the launcher starts.
+        stored: list[str] = []
+        real_set, real_ref, real_argv = keystore_set, _ensure_ref, sys.argv
+        globals()["keystore_set"] = lambda service, value: stored.append(service)
+        globals()["_ensure_ref"] = lambda *a, **k: stored.append("ref")
+        sys.argv = ["secret.py", "set", "LD_PRELOAD"]
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                rc = main()
+        finally:
+            globals()["keystore_set"], globals()["_ensure_ref"] = real_set, real_ref
+            sys.argv = real_argv
+        want(
+            "set refuses an undeclared name before reading or storing anything",
+            rc == 2 and not stored and "not a declared secret" in err.getvalue(),
+        )
     finally:
         for k, v in saved.items():
             if v is not None:
@@ -674,7 +715,7 @@ def self_test() -> int:
 def send(name: str, host: str) -> int:
     """This machine's value of `name` -> `host`'s staging, on ssh's stdin."""
     try:
-        declared, names = remotes(), secret_names()
+        declared = remotes()
     except ValueError as exc:
         print(f"[secret] {exc}", file=sys.stderr)
         return 2
@@ -684,8 +725,9 @@ def send(name: str, host: str) -> int:
             file=sys.stderr,
         )
         return 2
-    if name not in names:
-        print(f"[secret] {name} is not a declared secret.", file=sys.stderr)
+    why = name_refusal(name)
+    if why:
+        print(f"[secret] {why}", file=sys.stderr)
         return 2
     try:
         val = resolve(name)
@@ -752,13 +794,9 @@ def main() -> int:
         if sys.stdin.isatty():
             print("[secret] receive reads the value from stdin.", file=sys.stderr)
             return 2
-        try:
-            names = secret_names()
-        except ValueError as exc:
-            print(f"[secret] {exc}", file=sys.stderr)
-            return 2
-        if args[1] not in names:
-            print(f"[secret] {args[1]} is not a declared secret.", file=sys.stderr)
+        why = name_refusal(args[1])
+        if why:
+            print(f"[secret] {why}", file=sys.stderr)
             return 2
         value = sys.stdin.read().strip()
         if not value:
@@ -788,6 +826,10 @@ def main() -> int:
         print(val)
         return 0
     if args[0] == "set" and len(args) == 2:
+        why = name_refusal(args[1])
+        if why:
+            print(f"[secret] {why}", file=sys.stderr)
+            return 2
         if sys.stdin.isatty():
             print(
                 "[secret] pipe the value in; never pass it in argv "

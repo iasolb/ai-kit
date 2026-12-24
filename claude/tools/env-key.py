@@ -168,19 +168,27 @@ def merged(text: str, key: str, value: str) -> tuple[str, str, int | None]:
 
 
 def local_refusal(local: Path, roots: tuple[Path, ...]) -> str | None:
-    """Why `local` may not be written, or None."""
+    """Why `local` may not be written, or None. Judged on where the write would
+    really land: a symlinked `.env`, or a symlinked folder above it, is
+    followed before the name, the roots and git are checked, so a link cannot
+    carry the write outside the roots or into a tracked file."""
     p = Path(os.path.abspath(local))
-    if p.name not in LOCAL_NAMES:
-        return f"the local file must be named {' or '.join(LOCAL_NAMES)}, not {p.name}"
-    if not any(p.is_relative_to(r) for r in roots):
-        return f"{p} is under none of {', '.join(str(r) for r in roots)}"
-    if p.parent.is_dir():
+    real = p.resolve(strict=False)
+    for name in (p.name, real.name):
+        if name not in LOCAL_NAMES:
+            return (
+                f"the local file must be named {' or '.join(LOCAL_NAMES)}, not {name}"
+            )
+    real_roots = [Path(r).resolve(strict=False) for r in roots]
+    if not any(real.is_relative_to(r) for r in real_roots):
+        return f"{p} lands at {real}, under none of {', '.join(map(str, real_roots))}"
+    if real.parent.is_dir():
         r = subprocess.run(
-            ["git", "-C", str(p.parent), "check-ignore", "-q", p.name],
+            ["git", "-C", str(real.parent), "check-ignore", "-q", real.name],
             capture_output=True,
         )
         if r.returncode == 1:
-            return f"{p} sits in a git repo that does not ignore it, so the key would be committed"
+            return f"{real} sits in a git repo that does not ignore it, so the key would be committed"
     return None
 
 
@@ -463,6 +471,21 @@ def _self_test() -> int:
             "a local file outside the declared roots is refused",
             do(into=base / "elsewhere" / ".env") == 2,
         )
+        # A LINK INSIDE THE ROOTS pointing out of them (security review,
+        # 2026-12-23): judged on where the write lands, never the spelling.
+        outside = base / "elsewhere"
+        outside.mkdir()
+        (outside / ".env").write_text("UNTOUCHED=1\n", encoding="utf-8")
+        (proj / ".env.local").symlink_to(outside / ".env")
+        (proj / "linked").symlink_to(outside, target_is_directory=True)
+        want(
+            "a .env symlinked out of the roots is refused, its target untouched",
+            do(into=proj / ".env.local") == 2
+            and do(into=proj / "linked" / ".env") == 2
+            and (outside / ".env").read_text(encoding="utf-8") == "UNTOUCHED=1\n",
+        )
+        (proj / ".env.local").unlink()
+        (proj / "linked").unlink()
         want(
             "a local .env.example is refused (it is the committed one)",
             do(into=proj / ".env.example") == 2,
