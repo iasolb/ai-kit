@@ -156,8 +156,8 @@ def self_test_write_refusal(
     """Why this statement may not run, or "" when it may.
 
     THE RULE (queue/global.md, the memory DB goal): a self-test must never be
-    able to write to the shared store. It was enforced tool by tool (jobsync.py
-    carries its own guard) and listed as UNPROVEN for the rest, about 17 tools
+    able to write to the shared store. It was enforced tool by tool (each
+    writer carried its own guard) and listed as UNPROVEN for the rest, about 17 tools
     that open the store. Every write that goes through this module is now
     checked HERE, once: a process whose argv carries --self-test may write only
     to a loopback store (a local or throwaway container), never to the shared
@@ -347,6 +347,41 @@ def _query(sql: str, params: tuple = (), write: bool = False) -> list[list]:
             raise CouldNotAsk(f"{type(exc).__name__}: {exc}") from exc
     finally:
         conn.close()
+
+
+def ask(sql: str, params: tuple = ()) -> tuple[int, list[list], str]:
+    """`_query` for callers that branch on an exit code: (rc, rows, err).
+
+    rc 0 with the rows; 1 when the store refused the statement, or a self-test
+    tried to write to the shared one; UNREACHABLE when it could not be asked or
+    the driver is missing. The three never share a value, so "could not ask"
+    can never read as "no rows"."""
+    try:
+        return 0, _query(sql, params), ""
+    except DriverMissing:
+        return UNREACHABLE, [], _driver_missing_message()
+    except SelfTestWriteRefused as exc:
+        return 1, [], str(exc)
+    except CouldNotAsk as exc:
+        return UNREACHABLE, [], str(exc)
+    except DatabaseError as exc:
+        return 1, [], f"{type(exc).__name__}: {exc}"
+
+
+def store_declared(setting=None) -> bool:
+    """Does this machine name a shared store at all? MEMDB_URL, or a
+    MEMDB_URL_REF keystore reference (tools/secret.py), whose value reaches the
+    environment only under `secret.py exec`.
+
+    False means there is no store here to ask. True with MEMDB_URL unset is
+    COULD NOT ASK, never "nothing there": the store exists, this process just
+    cannot reach it."""
+    if setting is None:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import machinelib
+
+        setting = machinelib._optional_setting
+    return bool(setting("MEMDB_URL") or setting("MEMDB_URL_REF"))
 
 
 def _cell(value) -> str:
@@ -637,6 +672,52 @@ def _self_test() -> int:
         "and to the local container chosen with --local",
         self_test_write_refusal("INSERT INTO facts VALUES (1)", False, st, shared, True)
         == "",
+    )
+
+    # ask(): every _query outcome maps to its own rc, and none raises.
+    real_query = globals()["_query"]
+
+    def raising(exc):
+        def stub(sql, params=(), write=False):
+            raise exc
+
+        return stub
+
+    cases = [
+        ("rows come back with rc 0", lambda s, p=(), w=False: [[1]], (0, [[1]])),
+        (
+            "a missing driver is UNREACHABLE",
+            raising(DriverMissing()),
+            (UNREACHABLE, []),
+        ),
+        (
+            "an unreachable store is UNREACHABLE",
+            raising(CouldNotAsk("x")),
+            (UNREACHABLE, []),
+        ),
+        ("a refused self-test write is 1", raising(SelfTestWriteRefused("x")), (1, [])),
+    ]
+    if globals()["pg8000"] is not None:
+        cases.append(("a refused statement is 1", raising(DatabaseError("x")), (1, [])))
+    try:
+        for label, stub, want_rc_rows in cases:
+            globals()["_query"] = stub
+            rc, rows, _ = ask("SELECT 1")
+            want(f"ask: {label}", (rc, rows) == want_rc_rows)
+    finally:
+        globals()["_query"] = real_query
+
+    def conf(**values):
+        return lambda name: values.get(name, "")
+
+    want("no MEMDB_URL and no ref declares no store", not store_declared(conf()))
+    want(
+        "a MEMDB_URL declares a store",
+        store_declared(conf(MEMDB_URL="postgresql://h/db")),
+    )
+    want(
+        "a keystore ref alone declares one too (the Mac, outside secret.py exec)",
+        store_declared(conf(MEMDB_URL_REF="keychain:memdb-url")),
     )
 
     # Offline by construction: pg8000.connect is stubbed at the driver

@@ -26,7 +26,9 @@ issue exists (exit 3), so no issue is ever opened that the store does not know.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -100,10 +102,61 @@ def gh(args: list[str]) -> tuple[int, str]:
     ).strip()
 
 
-def _jobsync():
-    import jobsync  # the store's one writer of jobs rows; reused, never re-derived
+def _memdb():
+    import memdb  # the store's connection and its could-not-ask classification
 
-    return jobsync
+    return memdb
+
+
+def store_failure(what: str, rc: int, err: str) -> int:
+    """Name the store failure and hand back its rc. Unreachable and refused
+    never share a sentence."""
+    if rc == _memdb().UNREACHABLE:
+        print(f"issue-job: COULD NOT REACH the store. {err}", file=sys.stderr)
+    else:
+        print(f"issue-job: the store refused {what}. {err}", file=sys.stderr)
+    return rc
+
+
+# One issue job as one `jobs` row. Only the columns that moved are rewritten,
+# so a re-run is a no-op. An issue job has no lane and no declared write set:
+# lane_id stays NULL and writes an explicit empty array, never guessed.
+UPSERT_JOB = (
+    "INSERT INTO jobs (id, name, status, lane_id, order_path, body_sha, "
+    "writes, gate, model, repo, updated_at) "
+    "VALUES (%s, %s, %s, NULL, %s, %s, '{}'::text[], %s, %s, %s, now()) "
+    "ON CONFLICT (id) DO UPDATE SET "
+    "name = EXCLUDED.name, status = EXCLUDED.status, "
+    "order_path = EXCLUDED.order_path, body_sha = EXCLUDED.body_sha, "
+    "gate = EXCLUDED.gate, model = EXCLUDED.model, repo = EXCLUDED.repo, "
+    "updated_at = now() "
+    "WHERE jobs.name IS DISTINCT FROM EXCLUDED.name "
+    "OR jobs.status IS DISTINCT FROM EXCLUDED.status "
+    "OR jobs.order_path IS DISTINCT FROM EXCLUDED.order_path "
+    "OR jobs.body_sha IS DISTINCT FROM EXCLUDED.body_sha "
+    "OR jobs.gate IS DISTINCT FROM EXCLUDED.gate "
+    "OR jobs.model IS DISTINCT FROM EXCLUDED.model "
+    "OR jobs.repo IS DISTINCT FROM EXCLUDED.repo"
+)
+
+
+def upsert_job(
+    slug: str,
+    name: str,
+    status: str,
+    gate: str | None,
+    model: str | None,
+    order_path: str,
+    body_sha: str,
+    repo: str,
+) -> int:
+    """Write the job's row; 0, or the store's rc after naming the failure."""
+    rc, _, err = _memdb().ask(
+        UPSERT_JOB, (slug, name, status, order_path, body_sha, gate, model, repo)
+    )
+    if rc != 0:
+        return store_failure(f"the job row for {slug}", rc, err)
+    return 0
 
 
 WORKFLOW = ".github/workflows/opencode.yml"
@@ -159,21 +212,11 @@ def cmd_open(a) -> int:
             file=sys.stderr,
         )
         return EXIT_GITHUB
-    js = _jobsync()
     body = Path(a.body_file).read_text(encoding="utf-8")
     sha = hashlib.sha256(body.encode()).hexdigest()[:12]
     model = tier_model(a.tier)
-    rc = js._upsert_job(
-        a.slug,
-        a.name,
-        "draft",
-        None,
-        [],
-        a.gate,
-        model,
-        "(issue not opened yet)",
-        sha,
-        repo=a.repo,
+    rc = upsert_job(
+        a.slug, a.name, "draft", a.gate, model, "(issue not opened yet)", sha, a.repo
     )
     if rc != 0:
         print(
@@ -228,9 +271,7 @@ def cmd_open(a) -> int:
         )
         return EXIT_GITHUB
     url = url.splitlines()[-1]
-    js._upsert_job(
-        a.slug, a.name, "running", None, [], a.gate, model, url, sha, repo=a.repo
-    )
+    upsert_job(a.slug, a.name, "running", a.gate, model, url, sha, a.repo)
     rc, out = gh(["issue", "comment", url, "--body", assign_comment(a.tier)])
     if rc != 0:
         print(
@@ -251,13 +292,13 @@ def cmd_open(a) -> int:
 
 
 def cmd_sync() -> int:
-    js = _jobsync()
-    rc, rows, err = js._ask(
+    db = _memdb()
+    rc, rows, err = db.ask(
         "SELECT id, order_path FROM jobs WHERE status = 'running' "
         "AND order_path LIKE 'https://github.com/%/issues/%'"
     )
     if rc != 0:
-        return js._store_failure("the running-jobs query", rc, err)
+        return store_failure("the running-jobs query", rc, err)
     changed = unknown = 0
     for job_id, url in rows:
         rc, out = gh(["issue", "view", url, "--json", "state,stateReason"])
@@ -271,7 +312,7 @@ def cmd_sync() -> int:
         info = json.loads(out)
         status = status_from_issue(info.get("state", ""), info.get("stateReason"))
         if status != "running":
-            urc, _, uerr = js._ask(
+            urc, _, uerr = db.ask(
                 "UPDATE jobs SET status = %s, updated_at = now() WHERE id = %s",
                 (status, job_id),
             )
@@ -300,6 +341,38 @@ def self_test() -> int:
         nonlocal bad
         bad += not cond
         print(("PASS  " if cond else "FAIL  ") + what)
+
+    # The job row: what reaches the store, and how a refusal comes back.
+    db = _memdb()
+    real_ask, sent = db.ask, []
+    try:
+        db.ask = lambda sql, params=(): sent.append((sql, params)) or (0, [], "")
+        rc = upsert_job("s", "n", "draft", "g", "m", "(not yet)", "abc", "o/r")
+        sql, params = sent[-1]
+        want(
+            rc == 0
+            and params == ("s", "n", "draft", "(not yet)", "abc", "g", "m", "o/r"),
+            "upsert_job sends the slug, status, path, hash, gate, model and repo",
+        )
+        want(
+            "lane_id" in sql and "NULL" in sql and "'{}'::text[]" in sql,
+            "an issue job's lane is NULL and its write set an empty array, never guessed",
+        )
+        want(
+            sql.count("%s") == len(params),
+            "every placeholder has exactly one parameter",
+        )
+        err = io.StringIO()
+        for rc_in, said in ((db.UNREACHABLE, "COULD NOT REACH"), (1, "refused")):
+            db.ask = lambda sql, params=(), r=rc_in: (r, [], "why")
+            with contextlib.redirect_stderr(err):
+                rc = upsert_job("s", "n", "draft", None, None, "p", "h", "o/r")
+            want(
+                rc == rc_in and said in err.getvalue(),
+                f"a store rc {rc_in} comes back as {rc_in}, saying {said!r}",
+            )
+    finally:
+        db.ask = real_ask
 
     want(
         assign_comment("nano").startswith("/oc ")

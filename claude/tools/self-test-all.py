@@ -31,8 +31,8 @@ WHAT A FAILURE HERE MEANS, and the distinction matters:
               pass, because "nothing to run" and "everything passed" must never
               print the same way.
     REFUSED   the self-test declined to run because the environment would make
-              it write production state (tools/jobsync.py against a shared
-              MEMDB_URL). That is the tool WORKING, not failing, so it does not
+              it write production state (a store writer whose MEMDB_URL is the
+              shared store). That is the tool WORKING, not failing, so it does not
               make the run red. It is still not a pass and is counted apart.
               Added 2026-09-16: counting it as FAIL made this suite PERMANENTLY
               red, and a suite that is always red is a suite whose colour means
@@ -135,7 +135,7 @@ def run_one(path: Path, timeout: int) -> tuple[str, str, float, str]:
     # A DELIBERATE REFUSAL IS NOT A REGRESSION, and conflating them made this
     # suite permanently red, which is worse than no suite at all: a run that is
     # always red carries no signal, so a real failure appearing beside the
-    # standing one is invisible. tools/jobsync.py refuses to self-test when
+    # standing one is invisible. A store writer refuses to self-test when
     # MEMDB_URL points at the shared store, on purpose (order 82: a self-test
     # that can write production state is not a test). That refusal is the tool
     # WORKING. It is still not a pass, so it gets its own word and is counted
@@ -182,11 +182,11 @@ def main(argv: list[str] | None = None) -> int:
     # database and a false one about the tool.
     #
     # MEASURED 2026-09-07: health.py passes 63/63 run alone and FAILED inside
-    # the pool with "nothing was written to queries", because jobsync.py was
-    # writing to the same database in another thread. An intermittent red that
+    # the pool with "nothing was written to queries", because another store
+    # writer was writing to the same database in another thread. An intermittent red that
     # depends on thread scheduling is worse than a steady one: it gets
     # dismissed as flakiness, which is how a real failure hides.
-    EXCLUSIVE = ("health.py", "jobsync.py", "memdb.py")
+    EXCLUSIVE = ("health.py", "memdb.py")
 
     shared = [p for p in paths if p.name in EXCLUSIVE]
     parallel = [p for p in paths if p.name not in EXCLUSIVE]
@@ -321,8 +321,8 @@ def _self_test() -> int:
         check(status == "TIMEOUT", "a hanging self-test is TIMEOUT, distinct from FAIL")
 
         # A DELIBERATE REFUSAL IS NOT A REGRESSION. The fixture uses the real
-        # sentinel and a real nonzero exit, because that is exactly what
-        # tools/jobsync.py does when MEMDB_URL points at the shared store.
+        # sentinel and a real nonzero exit, because that is exactly what a
+        # store writer does when MEMDB_URL points at the shared store.
         (root / "refuses.py").write_text(
             "import sys\n"
             "if '--self-test' in sys.argv:\n"
