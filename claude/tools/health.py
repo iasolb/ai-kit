@@ -75,8 +75,8 @@ import machinelib
 import memdb
 
 PROD_REPO = machinelib.memory_bank_root()
-REPO = Path(__file__).resolve().parent.parent
-TOOLS = Path(__file__).resolve().parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
+TOOLS = Path(os.path.abspath(__file__)).parent
 # Override SETTINGS_LOCAL to inspect a settings file outside the default
 # ~/.claude/settings.local.json location.
 SETTINGS_LOCAL = (
@@ -1050,14 +1050,14 @@ def _git(root: Path, *args):
 
 def _read_migration(name: str) -> str:
     """The migration text from disk, or from HEAD in a sparse checkout."""
-    path = Path(__file__).resolve().parent.parent / "db" / name
+    path = Path(os.path.abspath(__file__)).parent.parent / "db" / name
     if path.is_file():
         return path.read_text(encoding="utf-8")
     p = subprocess.run(
         [
             "git",
             "-C",
-            str(Path(__file__).resolve().parent.parent),
+            str(Path(os.path.abspath(__file__)).parent.parent),
             "show",
             "HEAD:db/%s" % name,
         ],
@@ -1125,7 +1125,7 @@ def _self_test() -> int:
 
     # A WRITE NEEDS AN OWNER (2026-10-26): no declaration, or one naming
     # another checkout, refuses; the measured checkout, or --url, may write.
-    here = Path(__file__).resolve().parent.parent
+    here = Path(os.path.abspath(__file__)).parent.parent
     other = here.parent
     want(
         store_write_refusal(here, env={}) is not None,
@@ -1267,7 +1267,7 @@ def _self_test() -> int:
             "runner.py": ('import subprocess\nsubprocess.run(["git", "x"])\n'),
             "badroot.py": (
                 "from pathlib import Path\n"
-                "ROOT = Path(__file__).resolve().parent.parent\n"
+                "ROOT = Path(os.path.abspath(__file__)).parent.parent\n"
             ),
             "goodroot.py": (
                 "import machinelib\nROOT = machinelib.memory_bank_root()\n"

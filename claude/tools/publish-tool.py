@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
+TOOLS = Path(os.path.abspath(__file__)).parent
 DEFAULT_TARGET = Path.home() / "dev" / "claude-workbench"
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+[\x40][A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"

@@ -46,12 +46,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import pathlib
 import re
 import subprocess
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(os.path.abspath(__file__)).parent.parent
 TOOLS = REPO / "tools"
 
 # Function names that mean "this is the test", so a call from inside one is not

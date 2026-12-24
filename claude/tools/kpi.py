@@ -34,7 +34,7 @@ from pathlib import Path
 
 import machinelib
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 TOOLS = REPO / "tools"
 
 # Declared production paths, the same constants the sibling tools carry

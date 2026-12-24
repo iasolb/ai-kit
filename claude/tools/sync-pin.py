@@ -115,7 +115,7 @@ def recorded_pin(parent: Path, rel: str) -> str | None:
 
 
 def sync_branch(repo: Path, label: str, dry_run: bool) -> bool:
-    tool = Path(__file__).resolve().parent / "sync-branch.py"
+    tool = Path(os.path.abspath(__file__)).parent / "sync-branch.py"
     if not tool.exists():
         print(f"Missing {tool}; cannot sync {label}.", file=sys.stderr)
         return False
@@ -396,7 +396,7 @@ def self_test() -> int:
         r = run(
             [
                 sys.executable,
-                str(Path(__file__).resolve()),
+                str(Path(os.path.abspath(__file__))),
                 "--repo",
                 str(sub),
                 "--pin-only",
@@ -412,7 +412,7 @@ def self_test() -> int:
         r = run(
             [
                 sys.executable,
-                str(Path(__file__).resolve()),
+                str(Path(os.path.abspath(__file__))),
                 "--repo",
                 str(sub),
                 "--pin-only",
@@ -430,7 +430,7 @@ def self_test() -> int:
         run(
             [
                 sys.executable,
-                str(Path(__file__).resolve()),
+                str(Path(os.path.abspath(__file__))),
                 "--repo",
                 str(sub),
                 "--pin-only",

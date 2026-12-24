@@ -37,7 +37,11 @@ def read_conf(path: Path | None = None) -> dict[str, str]:
 def repo_root(path: Path | None = None) -> Path:
     """Configured repository, or this tool's containing checkout."""
     value = read_conf(path).get("REPO_PATH")
-    return Path(value).expanduser() if value else Path(__file__).resolve().parent.parent
+    return (
+        Path(value).expanduser()
+        if value
+        else Path(os.path.abspath(__file__)).parent.parent
+    )
 
 
 def machine_branch(path: Path | None = None) -> str:
@@ -79,7 +83,7 @@ def _self_test() -> int:
         missing = root / "missing.conf"
         want(read_conf(missing) == {}, "missing config is an empty mapping")
         want(
-            repo_root(missing) == Path(__file__).resolve().parent.parent,
+            repo_root(missing) == Path(os.path.abspath(__file__)).parent.parent,
             "missing config falls back to this checkout",
         )
         want(sync_branches(missing) == [], "missing branch list is empty")

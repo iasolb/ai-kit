@@ -34,11 +34,12 @@ untracked work nobody has committed (not fine).
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 
 

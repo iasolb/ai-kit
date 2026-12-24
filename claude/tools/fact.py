@@ -23,11 +23,12 @@ written, 3 the store could not be reached.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(os.path.abspath(__file__)).parent))
 
 try:  # The self-test is store-independent; live commands need the store client.
     import memdb  # noqa: E402

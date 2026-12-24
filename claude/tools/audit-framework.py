@@ -380,7 +380,7 @@ def render_toon(report):
     (every Windows path does) produced something the reference implementation
     refuses. Rule: `rules/shared/dev-practices.md`.
     """
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(os.path.abspath(__file__)).parent))
     from toon import encode
 
     return (
@@ -631,7 +631,9 @@ def main(argv=None):
     if args.self_test:
         return self_test()
     root = (
-        Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
+        Path(args.root).resolve()
+        if args.root
+        else Path(os.path.abspath(__file__)).parents[1]
     )
     report = run_audit(root)
     out = Path(args.out) if args.out else default_out(root)

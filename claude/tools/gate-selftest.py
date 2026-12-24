@@ -34,12 +34,13 @@ DECLARED SCOPE, enumerated, never inferred:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 
 # The two shapes every self-test in this repo already prints. Counting BOTH is

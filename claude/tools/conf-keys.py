@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     hooks_dir = (
         Path(args.hooks)
         if args.hooks
-        else Path(__file__).resolve().parents[1] / "hooks"
+        else Path(os.path.abspath(__file__)).parents[1] / "hooks"
     )
     config_name = args.config or os.environ.get("WORKBENCH_CONF")
     config_path = (

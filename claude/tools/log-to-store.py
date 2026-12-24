@@ -34,11 +34,12 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 
 # A FILE MUST OPT IN, by carrying this marker. Added 2026-09-16 within minutes

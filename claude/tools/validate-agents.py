@@ -1,9 +1,10 @@
 """Validate the public subagent definition files."""
 
+import os
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.path.abspath(__file__)).parents[1]
 AGENTS = ROOT / "agents"
 REQUIRED = ("name", "description", "tools", "model")
 # Agents that must exist. intake, cleanup-crew and pathfinder became passes of

@@ -29,11 +29,12 @@ one more thing to forget to update.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 README = HERE / "README.md"
 

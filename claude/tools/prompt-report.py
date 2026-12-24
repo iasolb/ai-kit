@@ -39,13 +39,14 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import os
 import re
 import sys
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 SHELLS = ("Bash", "PowerShell")
 FILE_TOOLS = ("Read", "Grep", "Glob", "Edit", "Write", "NotebookEdit")
 CMDLETS = (

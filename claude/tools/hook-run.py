@@ -17,12 +17,13 @@ so a named runner keeps platform selection and invocation in one place.
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 HOOKS = REPO / "hooks"
 NOT_A_HOOK = {"run-hook", "portable"}

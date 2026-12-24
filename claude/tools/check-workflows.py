@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import tempfile
@@ -543,7 +544,7 @@ def main(argv=None) -> int:
     base = (
         Path(args.dir).resolve()
         if args.dir
-        else Path(__file__).resolve().parents[1] / "automation" / "workflows"
+        else Path(os.path.abspath(__file__)).parents[1] / "automation" / "workflows"
     )
     if not base.is_dir():
         print("check-workflows: workflow directory missing: %s" % base)
