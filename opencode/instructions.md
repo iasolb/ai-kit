@@ -95,9 +95,9 @@ you reach for by default, and anything you never want suggested.
 ## Rules
 Standing rules live in `<your memory bank root>\rules\*.md`. Read the ones
 relevant to the current work. The opencode-specific mechanics are in
-`rules/opencode/`: git-github (ownership split, pathspec commits),
-permission-block (Fast Lane owns the allow/deny list, MCP bypass),
-jobs (the card pipeline, owner-initiates hard rule).
+`rules/opencode/`: git-github (how the `permission` block enforces the git
+rules), permission-block (live config, matcher differences, the `--auto`
+ban), jobs (one order end to end, no stops, where refusals go).
 
 ## MCPs
 Configured in `opencode.jsonc`: github (local server), context7 (remote),

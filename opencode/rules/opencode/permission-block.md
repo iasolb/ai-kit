@@ -1,41 +1,68 @@
 # Permission block (opencode)
 
-The `permission` block in `opencode.jsonc` is the allowlist for this tool —
-the same thing a settings.json allowlist was for a Claude setup. Treat it as
-load-bearing, not paperwork.
+The `permission` block in `opencode.jsonc` is opencode's allow/deny list:
+bash patterns, edit/webfetch/websearch/question/todowrite toggles, and the
+external-directory allowlist. Who writes it, the diagnosis order and the
+command forms are this kit's `claude/rules/claude/permission-loops.md`; the
+permission persona is the only writer here too. This file is what differs.
 
-## Fast Lane owns the allow/deny list
+## The live config is not the repo copy
 
-- Fast Lane is the ONLY writer of the `permission` block in
-  `opencode.jsonc`. A session that hits a hole logs one line in
-  `reports/personas/fast-lane/INBOX.md`, quoting the command verbatim, and
-  keeps working.
-- The quarterback is the only persona that may self-invoke a Fast Lane.
-- A block is never a reason to ask for permission: rewrite the command, or
-  report the hole. The click was not the session's work; the form was.
+- **Runs load `~/.config/opencode/opencode.jsonc`.** The copy in this kit is a
+  template for new machines. Editing only the template changes nothing a run
+  will load.
+- **Edit both, and verify by reading the entry back out of the live file.**
+  The live file is not in git, so a commit is no evidence a fix works.
 
-## MCP-routed commands bypass the bash matcher
+## Six ways the matcher differs from Claude's
 
-opencode routes MCP tool calls outside the `Bash(...)` pattern matching
-entirely. A deny written as `Bash(gh pr merge:*)` does not match an
-MCP-routed GitHub call. Two consequences:
+1. **No built-in read-only set.** opencode asks for every command no entry
+   matches, `ls`, `cat`, `head`, `grep` and `cd` included. Porting a Claude
+   allow list misses everything Claude never had to name.
+2. **Every command in a pipeline needs its own match.** `git *` does not cover
+   the `head -40` it pipes into.
+3. **The config is not hot-reloaded, and the server holds it, not the app.**
+   Restarting the app can re-attach to an old server still running yesterday's
+   config: commands then prompt while plainly present in the file. Stop the
+   process holding the server's port, then start the app; compare that
+   process's start time with your edit before concluding an entry fails. A
+   standalone `opencode run` (no `--attach`) starts its own server, so a fix
+   reaches the next standalone run with no restart. Never restart a server
+   other runs are attached to.
+4. **`*` matches characters, not whole words** (https://opencode.ai/docs/permissions),
+   the opposite of Claude's matcher. A mid-path wildcard such as
+   `.venvs/*/bin/python *` is expected to work; back it with literal
+   spellings until a live prompt confirms it.
+5. **A trailing ` *` requires an argument.** `"docker ps *"` does not match a
+   bare `docker ps`. Write both forms.
+6. **A leading `VAR=value` is part of the matched string.** The env-prefixed
+   form needs its own entry.
 
-- Keep `git` and `gh` on the plain bash tool so the gate can see them.
-- When a rule needs a mechanical guarantee, the deny must cover the MCP
-  tool too, not just the shell form. If it cannot, say so in prose and
-  honor it there.
+## `opencode run --auto` is permanently forbidden
 
-## Diagnosis order (abridged)
+Its own help text: auto-approve everything "not explicitly denied
+(dangerous!)". No session, order, script, hook or workflow passes it. The
+template allows only enumerated read-only `opencode` subcommands, never
+`opencode *`, because a character matcher cannot cover them without also
+matching `run`. It is one
+flag away on the command every run starts with, and it inherits every gap in
+the allow list, not just the one that stalled. A prompt means the command
+shape is wrong or an entry is missing: rewrite it, or report the hole.
 
-When a command prompts, in order: is it outside the allowlist's intent
-(real hole -> Fast Lane line); is it a form the environment's allowed-list
-table does not have (rewrite the command, never widen permissions); is the
-matcher reading the pattern wrong (exact-match prefix quirks, quoted
-arguments, a whole-word requirement on denied paths).
+## MCP calls bypass the bash matcher
 
-## Scoped by declaration, never inferred at runtime
+A shell-form deny does not match an MCP-routed call. Keep `git` and `gh` on
+the shell tool; where a rule needs a mechanical guarantee, deny the MCP tool
+too, and if that is impossible say so and honour the rule in prose.
 
-Anything that can change state (Edit/Write/Bash and the MCP write tools)
-declares its targets as an enumerated list in its own file
-(`docs/scoped-by-declaration.md`). A rule or agent never works out at
-runtime whether something is in bounds.
+## Never allow "run the script the run just wrote"
+
+It amounts to arbitrary code execution: the filename does not exist when the
+entry is written, and a directory-wide entry runs anything put there. Test by
+comparing contents and record behaviour as untested, or request one named
+file, with what it does, for a decision on its merits.
+
+## Scoped by declaration
+
+Anything that changes state declares its targets as an enumerated list in its
+own file. A rule or run never works out at runtime what is in bounds.
