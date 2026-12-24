@@ -252,8 +252,8 @@ def self_test() -> int:
             '"""sieve.py: drops what is spent."""\n', encoding="utf-8"
         )
         (d / "bare.py").write_text("import os\n", encoding="utf-8")
-        (d / "drivers.cmd").write_text(
-            "REM drivers.cmd: opens the view.\n", encoding="utf-8"
+        (d / "sample.cmd").write_text(
+            "@echo off\nREM sample.cmd: opens the view.\n", encoding="utf-8"
         )
         (d / "notes.txt").write_text("ignored\n", encoding="utf-8")
 
@@ -262,7 +262,7 @@ def self_test() -> int:
         want(
             "only tool suffixes are surveyed",
             set(by)
-            == {"lane-one.py", "lane-two.py", "sieve.py", "bare.py", "drivers.cmd"},
+            == {"lane-one.py", "lane-two.py", "sieve.py", "bare.py", "sample.cmd"},
         )
         want(
             "the purpose comes from the docstring, with the name stripped",
@@ -270,7 +270,7 @@ def self_test() -> int:
         )
         want(
             "a .cmd's purpose comes from its first REM line",
-            by["drivers.cmd"]["purpose"] == "opens the view.",
+            by["sample.cmd"]["purpose"] == "opens the view.",
         )
         # NEVER INVENTED. Red-proven by returning the filename as a fallback:
         # a tool with no description then reads as documented.

@@ -42,14 +42,21 @@ import sys
 from pathlib import Path
 
 REPO = Path(os.path.abspath(__file__)).parent.parent
-# Override these defaults when the worktree or driver-state directories live
-# elsewhere. Defaults are relative to the repository, not a particular machine.
-DRIVER_LOGS = Path(
-    os.environ.get("LITTER_DRIVER_LOGS", REPO.parent / "state" / "drivers")
-).expanduser()
-WORKTREES = Path(
-    os.environ.get("LITTER_WORKTREES", REPO.parent / "worktrees")
-).expanduser()
+
+
+def driver_state_dirs() -> tuple[Path, Path]:
+    """(driver logs, worktrees): $LITTER_DRIVER_LOGS / $LITTER_WORKTREES when
+    set, else machinelib's answer, which follows a lane back to its main
+    checkout. One resolver, not a second guess at the layout."""
+    import machinelib
+
+    logs = os.environ.get("LITTER_DRIVER_LOGS")
+    trees = os.environ.get("LITTER_WORKTREES")
+    return (
+        Path(logs).expanduser() if logs else machinelib.driver_logs_dir(),
+        Path(trees).expanduser() if trees else machinelib.worktrees_root(),
+    )
+
 
 # Classes spent on being read: newest is live, every older one is litter.
 # (glob, human name)
@@ -360,7 +367,7 @@ def main() -> int:
 
     if a.prune_dead_state:
         try:
-            removed, problems = prune_dead_driver_state(DRIVER_LOGS, WORKTREES)
+            removed, problems = prune_dead_driver_state(*driver_state_dirs())
         except Exception as exc:
             print(
                 f"litter-check: could NOT prune driver state ({exc}). "
@@ -379,13 +386,13 @@ def main() -> int:
     superseded = find_superseded(root)
     root_scripts = find_root_scripts(root)
 
-    # Driver state lives beside the repo by default. The environment variables
-    # above allow installations with a different layout to configure both roots.
+    # Driver state lives BESIDE the repo, not in it, which is why this tool
+    # could not see it until it asked machinelib (driver_state_dirs above).
     dead_state: list[tuple[str, int]] = []
     kept_logs: list[Path] = []
     try:
-        dead_state = actionable_dead_state(DRIVER_LOGS, WORKTREES)
-        kept_logs = retained_dead_logs(DRIVER_LOGS, WORKTREES)
+        dead_state = actionable_dead_state(*driver_state_dirs())
+        kept_logs = retained_dead_logs(*driver_state_dirs())
     except Exception as exc:  # never let a missing sibling dir hide real litter
         print(
             f"litter-check: could NOT check driver state ({exc}). "

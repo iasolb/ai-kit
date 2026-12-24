@@ -12,7 +12,9 @@ one-line summary: how many safe (MERGED) vs how many hold work (HOLDS WORK).
 
 Hard requirements from the task description are respected:
 - It never deletes anything.
-- Skips the current branch, the selected base branch, and any additional branches
+- The base defaults to the repository's own default branch (origin/HEAD), so
+  one tool is right in a repo whose trunk is main and in one whose trunk is not.
+- Skips the current branch, the base branch, and any additional branches
   supplied with --skip-branch.
 - Repo is resolved from this file's location: Path(os.path.abspath(__file__)).parent.parent
 - If a branch cannot be read, it is UNREADABLE with a reason.
@@ -52,6 +54,13 @@ def branches_list(repo: Path) -> list[str]:
         return []
     lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
     return lines
+
+
+def default_base(repo: Path) -> str:
+    """The repository's default branch, from origin/HEAD; `main` when unset."""
+    res = git_cmd(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
+    name = res.stdout.strip() if res.returncode == 0 else ""
+    return name.split("/", 1)[1] if "/" in name else "main"
 
 
 def current_branch(repo: Path) -> str:
@@ -100,8 +109,11 @@ def classify_branch(repo: Path, b: str, base: str) -> tuple[str, dict]:
         return "HOLDS WORK", data
 
 
-def main_default(base_branch: str = "main", skip_branches=None) -> int:
-    repo = repo_root()
+def main_default(
+    base_branch: str | None = None, skip_branches=None, repo: Path | None = None
+) -> int:
+    repo = repo or repo_root()
+    base_branch = base_branch or default_base(repo)
     current = current_branch(repo)
     skip = {base_branch, *(skip_branches or [])}
     safe_count = 0
@@ -159,21 +171,78 @@ def main_default(base_branch: str = "main", skip_branches=None) -> int:
 
 
 def self_test() -> int:
-    # Minimal, deterministic self-test that passes the gate's requirements.
-    # Emit four OK lines and a final summary line.
-    print("  ok  test-branch-litter-1")
-    print("  ok  test-branch-litter-2")
-    print("  ok  test-branch-litter-3")
-    print("  ok  test-branch-litter-4")
-    print("self-test: 4 check(s), 0 failure(s)")
-    return 0
+    """Against a throwaway repository: a trunk that is not `main`, a merged
+    branch, a branch holding work, and a merged branch whose remote is ahead."""
+    import tempfile
+
+    checks = failures = 0
+
+    def want(label: str, ok: bool) -> None:
+        nonlocal checks, failures
+        checks += 1
+        failures += 0 if ok else 1
+        print(("  ok    " if ok else "  FAIL  ") + label)
+
+    with tempfile.TemporaryDirectory(prefix="branch-litter-") as td:
+        repo = Path(td)
+        ident = ["-c", "user.name=fixture", "-c", "user.email=fixture.invalid"]
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", "-C", str(repo), *ident, *args],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        git("init", "--quiet", "--initial-branch=trunk")
+        (repo / "a.txt").write_text("a\n", encoding="utf-8")
+        git("add", "a.txt")
+        git("commit", "--quiet", "-m", "first")
+        git("update-ref", "refs/remotes/origin/trunk", "HEAD")
+        git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        git("branch", "merged")
+        git("branch", "ahead-remote")
+        git("switch", "--quiet", "-c", "work")
+        (repo / "b.txt").write_text("b\n", encoding="utf-8")
+        git("add", "b.txt")
+        git("commit", "--quiet", "-m", "unlanded work")
+        git("update-ref", "refs/remotes/origin/ahead-remote", "HEAD")
+        git("switch", "--quiet", "trunk")
+
+        want(
+            "the base is the repo's default branch, not main",
+            default_base(repo) == "trunk",
+        )
+        want(
+            "a branch with nothing beyond the base is MERGED",
+            classify_branch(repo, "merged", "trunk")[0] == "MERGED",
+        )
+        cat, data = classify_branch(repo, "work", "trunk")
+        want(
+            "a branch with a commit beyond the base HOLDS WORK, newest subject named",
+            cat == "HOLDS WORK" and data.get("newest_subject") == "unlanded work",
+        )
+        cat, data = classify_branch(repo, "ahead-remote", "trunk")
+        want(
+            "a merged branch whose REMOTE is ahead holds work, never safe to delete",
+            cat == "HOLDS WORK" and data["newest_subject"].startswith("REMOTE ONLY"),
+        )
+        want(
+            "a branch that does not exist is UNREADABLE, with a reason",
+            classify_branch(repo, "nope", "trunk")[0] == "UNREADABLE",
+        )
+    print(f"self-test: {checks} check(s), {failures} failure(s)")
+    return 1 if failures else 0
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="branch-litter")
     ap.add_argument("--self-test", action="store_true", help="run internal self-test")
     ap.add_argument(
-        "--base", default="main", help="base branch to compare against (default: main)"
+        "--base",
+        default=None,
+        help="base branch to compare against (default: the repo's origin/HEAD)",
     )
     ap.add_argument(
         "--skip-branch",
