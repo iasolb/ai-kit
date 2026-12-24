@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-66 tools, 61 with a self-test.
+69 tools, 64 with a self-test.
 
 ## Audits and surveys
 
@@ -41,16 +41,17 @@ regression.
 
 | tool | what it does | self-test |
 |---|---|---|
-| `agents-in-flight.py` | is any configured GitHub agent still working, or awaiting review? | yes |
+| `agents-in-flight.py` | is any GitHub opencode agent still working, or waiting on a review? | yes |
 | `ask.py` | Ask the cheap model a question about some files, through n8n. | yes |
 | `branch-litter.py` | tools/branch-litter.py | yes |
 | `claude-rules-link.py` | Make ~/.claude/rules hold exactly the always-loaded rule files, as links. | yes |
 | `conf-keys.py` | Report configuration keys read by hooks but missing from the config file. | yes |
 | `corrections.py` | review typed owner messages and identify likely corrections. | yes |
+| `cost-guard.py` | is it safe to start work right now? | yes |
 | `dead-code-check.py` | Find code that exists, gets quoted as a capability, and never runs. | yes |
 | `digest.py` | Build the deployment-gate change digest for a commit range. | yes |
 | `door.py` | Send one request to a configured workbench service. | yes |
-| `env-key.py` | Copy one named setting from a remote environment file without displaying it. | yes |
+| `env-key.py` | Bring ONE named key from another machine's .env file, printing only its length. | yes |
 | `fact.py` | Store one fact in the shared store, superseding an old one only when told. | yes |
 | `find-duplicates.py` | Find the same fact written in two places. Stdlib only, no model, no network. | yes |
 | `gate-selftest.py` | a self-test gate that a VACUOUS self-test cannot pass. | yes |
@@ -83,13 +84,15 @@ regression.
 | `run-gate.py` | run an order's gate IN ITS LANE, and show the real output. | yes |
 | `run-notebook.py` | Execute a notebook in place, keys injected, home path scrubbed, or refuse. | yes |
 | `schema-check.py` | is the live store reproducible from `db/`? Four ways it is not. | yes |
-| `scratch.py` | Create, style, and safely remove a job's scratch worktree. | yes |
-| `secret.py` | Resolve named secrets from the operating system keystore. | yes |
+| `scrape-census.py` | re-measure which tools parse another tool's printed output | yes |
+| `scratch.py` | Create, style and drop a job's scratch worktree, with no hand-run step. | yes |
+| `secret.py` | Secrets live in the OS keystore. workbench.conf carries a REFERENCE. | yes |
 | `self-test-all.py` | run every tool's self-test and report which ones fail. | yes |
 | `ship.py` | gate, branch, commit, push, open the pull request, merge, report. | yes |
 | `sieve.py` | drop what we will not read again, continuously, not in archaeology sessions. | yes |
 | `spec-from-verified.py` | Write an order's Deliverable FROM the files a session already verified. | yes |
 | `stash-triage.py` | report what each one holds and whether it already sits in HEAD. | yes |
+| `state.py` | one-line binary answers for repository and lint state. | yes |
 | `store-export.py` | write the store's REFERENCE DATA back into db/ as migrations. | yes |
 | `test-nudge-matrix.sh` | the committed proof that the | **no** |
 | `toolbox.py` | the index of every tool, generated from the tools themselves. | yes |

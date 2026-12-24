@@ -63,13 +63,7 @@ TOOLS = Path(os.path.abspath(__file__)).parent
 
 # Check 2 exemptions. Each is the "what branch is the PC" half of the
 # distinction, never "what branch does THIS machine own":
-#   cleanup-crew.py          is_ancestor(..., base="windows") compares to the
-#                            PC's branch deliberately.
-#   check-lane-from-brief.py passes --base-branch windows: a PC lane's base.
-#   land-lane.py             BASE_BRANCH = "windows": the declared base it
-#                            lands memory-bank lanes onto.
-#   lane-from-brief.py       BASE_BRANCH = "windows": the same declared base.
-#   lint.py                  _BASE_BRANCH = "windows": the PC merge-base.
+#   lint.py                 _BASE_BRANCH = "windows": the PC merge-base.
 #   machinelib.py            machine_branch() RETURNS "windows" as the
 #                            fallback; that is the one home of the machine fact.
 #   portability-check.py     the self-test fixtures build their own world.
@@ -79,10 +73,6 @@ TOOLS = Path(os.path.abspath(__file__)).parent
 #                            is the PC" case this check's own docstring calls
 #                            legitimate. Added 2026-09-16.
 CHECK2_EXEMPT = {
-    "cleanup-crew.py",
-    "check-lane-from-brief.py",
-    "land-lane.py",
-    "lane-from-brief.py",
     "lint.py",
     "machinelib.py",
     "portability-check.py",
