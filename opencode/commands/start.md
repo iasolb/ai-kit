@@ -8,8 +8,7 @@ Use this as the consistent opening for a new work session.
 
 1. Confirm the repository, requested goal, and allowed file scope. If the goal
    is already explicit, do not ask the user to repeat it.
-2. Check cost and time constraints before choosing a metered service. Use
-   `python tools/run-cost.py --self-test` to verify the run-cost reader; use the
+2. Check cost and time constraints before choosing a metered service. Use the
    provider's current usage page for live account limits.
 3. Inspect the working tree and current branch before editing. Preserve all
    existing changes.

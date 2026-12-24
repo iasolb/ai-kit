@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-65 tools, 64 with a self-test.
+66 tools, 61 with a self-test.
 
 ## Audits and surveys
 
@@ -25,7 +25,6 @@ regression.
 
 | tool | what it does | self-test |
 |---|---|---|
-| `check-confined.py` | did a lane's diff stay inside the files its order declared? | yes |
 | `check-public-surface-pass.py` | verify a declared public repo inventory matches live GitHub state. | yes |
 | `check-repo-proposal.py` | Validate a public repository descriptions proposal. | yes |
 | `check-tool-contracts.py` | tools may not scrape each other's prose, and an | yes |
@@ -44,23 +43,24 @@ regression.
 |---|---|---|
 | `agents-in-flight.py` | is any configured GitHub agent still working, or awaiting review? | yes |
 | `ask.py` | Ask the cheap model a question about some files, through n8n. | yes |
-| `bench-run.py` | Run one benchmark task on an opencode server and print its result as JSON. | yes |
 | `branch-litter.py` | tools/branch-litter.py | yes |
+| `claude-rules-link.py` | Make ~/.claude/rules hold exactly the always-loaded rule files, as links. | yes |
 | `conf-keys.py` | Report configuration keys read by hooks but missing from the config file. | yes |
 | `corrections.py` | review typed owner messages and identify likely corrections. | yes |
 | `dead-code-check.py` | Find code that exists, gets quoted as a capability, and never runs. | yes |
 | `digest.py` | Build the deployment-gate change digest for a commit range. | yes |
 | `door.py` | Send one request to a configured workbench service. | yes |
-| `drive.py` | Send one task to a running opencode server and report its usage. | yes |
 | `env-key.py` | Copy one named setting from a remote environment file without displaying it. | yes |
 | `fact.py` | Store one fact in the shared store, superseding an old one only when told. | yes |
 | `find-duplicates.py` | Find the same fact written in two places. Stdlib only, no model, no network. | yes |
 | `gate-selftest.py` | a self-test gate that a VACUOUS self-test cannot pass. | yes |
 | `gatefloor.py` | Run a gate and REFUSE it unless its passing count reached a floor. | yes |
 | `gatelib.py` | turn a stored gate string into one that runs HERE. | yes |
+| `guard-matrix.sh` | the committed proof that | **no** |
 | `guard-test.py` | Run the LIVE shell-form guard the way the harness runs it and assert its verdicts. | yes |
 | `health.py` | score the framework's health daily, in the database. | yes |
 | `hook-run.py` | run one repository hook by name, on the current platform. | yes |
+| `issue-job.py` | a job becomes a store row, then a GitHub issue, then an agent's work. | yes |
 | `jsonc-equivalence.py` | Compare an active JSONC config with its preserved original. | yes |
 | `kpi.py` | one command that computes the six health measures. | yes |
 | `litter-check.py` | find files that were meant to be temporary and outlived it. | yes |
@@ -70,7 +70,7 @@ regression.
 | `model-catalogue.py` | Compare the ids this repo NAMES against the ids opencode Zen actually serves. | yes |
 | `n8n-deploy.py` | deploy one workflow and prove it is serving. ONE command. | yes |
 | `n8n-runs.py` | Name every switched-on n8n workflow with no run on record. | yes |
-| `orphan-check.py` | directories under the worktrees root that no repo owns. | yes |
+| `parse-check.ps1` | parse-check.ps1 , syntax-check a PowerShell file WITHOUT running it. | **no** |
 | `portability-check.py` | find machine-specific paths and branch assumptions. | yes |
 | `prompt-report.py` | What has been prompting the owner, grouped by CAUSE, read from the prompt log. | yes |
 | `prose-stats.py` | word count and dash count for one or more prose files. | yes |
@@ -80,21 +80,22 @@ regression.
 | `reachable.py` | which tracked files does NOTHING in this repo point at? | yes |
 | `release-package.py` | Prepare and publish an approved Python package release. | yes |
 | `repo-weight.py` | what is this repo actually made of? Biggest first. | yes |
-| `run-cost.py` | one command reports what ONE driver lane actually cost. | yes |
+| `run-gate.py` | run an order's gate IN ITS LANE, and show the real output. | yes |
+| `run-notebook.py` | Execute a notebook in place, keys injected, home path scrubbed, or refuse. | yes |
 | `schema-check.py` | is the live store reproducible from `db/`? Four ways it is not. | yes |
 | `scratch.py` | Create, style, and safely remove a job's scratch worktree. | yes |
 | `secret.py` | Resolve named secrets from the operating system keystore. | yes |
 | `self-test-all.py` | run every tool's self-test and report which ones fail. | yes |
-| `server-probe.py` | read the local opencode server's own API contract. | yes |
 | `ship.py` | gate, branch, commit, push, open the pull request, merge, report. | yes |
 | `sieve.py` | drop what we will not read again, continuously, not in archaeology sessions. | yes |
 | `spec-from-verified.py` | Write an order's Deliverable FROM the files a session already verified. | yes |
 | `stash-triage.py` | report what each one holds and whether it already sits in HEAD. | yes |
 | `store-export.py` | write the store's REFERENCE DATA back into db/ as migrations. | yes |
-| `summarize-log.py` | Summarize a driver log with a cheap hosted model over plain HTTP. | yes |
+| `test-nudge-matrix.sh` | the committed proof that the | **no** |
 | `toolbox.py` | the index of every tool, generated from the tools themselves. | yes |
 | `toon.py` | encode and decode the framework's own storage format, losslessly. | yes |
 | `union-rows.py` | recover rows an append-only data file lost to a side-pick. | yes |
 | `unpublished-floor.py` | Fail when a private tools directory exceeds its allowed unpublished count. | yes |
 | `usage-backfill.py` | Read session costs from opencode's SQLite database. | yes |
+| `validate-agents.py` | Validate the public subagent definition files. | **no** |
 | `workbench.py` | Read this machine's workbench settings from its user configuration. | **no** |
