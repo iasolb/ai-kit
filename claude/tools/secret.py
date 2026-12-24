@@ -1,154 +1,226 @@
 #!/usr/bin/env python3
-"""Resolve named secrets from the operating system keystore.
+"""Secrets live in the OS keystore. workbench.conf carries a REFERENCE.
 
-On macOS, values are stored in Keychain. Configure WORKBENCH_CONF to override
-the default ~/.claude/workbench.conf, and SECRET_STAGING_DIR to override the
-default ~/.claude/secret-staging. SECRET_NAMES is a comma-separated allowlist;
-the defaults are API_KEY, ACCESS_TOKEN, DATABASE_URL, and SERVICE_TOKEN.
+WHY. On 2026-09-05 a diagnostic printed ~/.claude/workbench.conf into a
+session transcript and exposed three live credentials at once
+(two Tailscale keys and the Zen/opencode key). Every one had to be rotated.
+The file was doing exactly what it was designed to do, which is the problem:
+it is read by six tools, quoted in docs, and the obvious thing to do when
+debugging it is to cat it. A plaintext secret in a file that people cat is a
+disclosure waiting for its occasion.
 
-SECRET_REMOTES is an optional JSON object mapping an SSH alias to an object
-with "python" and "tool" paths, for example
-{"build-host":{"python":"python3","tool":"~/tools/secret.py"}}.
-No remote can be used unless it is explicitly configured. Received values are
-staged with restrictive file permissions until a login session can import them.
+So the SHAPE changes, not the discipline. workbench.conf keeps the key names
+and gains `_REF` values that name a keystore item:
 
-    python secret.py get NAME
-    python secret.py set NAME                 # reads the value from stdin
-    python secret.py list
-    python secret.py migrate
-    python secret.py send NAME SSH_ALIAS
-    python secret.py receive NAME             # reads value from stdin
-    python secret.py exec <absolute-command> ...
-    python secret.py --self-test
+    ZEN_API_KEY_REF=keychain:zen-api-key
 
-Never pass a value as a command-line argument. A missing or inaccessible
-keystore is reported distinctly from an absent item.
+Printing the conf now discloses nothing. Resolving a value is an explicit act
+with an audit trail (the OS keystore), and rotating one touches the keystore
+rather than a git-adjacent file.
 
-WHY (2026-09-05: printing a configuration file during troubleshooting exposed
-credentials; resolving references from the keystore keeps values out of it).
+    tools/secret.py get ZEN_API_KEY      # value to stdout, ONLY when asked
+    tools/secret.py set ZEN_API_KEY      # value read from stdin, never argv
+    tools/secret.py list                 # names and refs, never values
+    tools/secret.py migrate              # conf values -> keystore, no printing
+    tools/secret.py send MEMDB_URL mac   # this machine's value -> mac, on stdin
+    tools/secret.py receive MEMDB_URL    # (the remote half of send) stage it
+    tools/secret.py exec <abs cmd> ...   # import staged, resolve refs, exec
+    tools/secret.py --self-test
+
+NEVER PASS A SECRET IN argv: it is world-readable in `ps` and lands in shell
+history. `set` reads stdin for that reason.
+
+THE MAC'S KEYCHAIN IS LOCKED TO EVERY ssh SESSION, reads and writes alike
+(security exit 36, measured 2026-10-16), and open to its login session. So a
+secret crosses machines in two halves: `send` reads the value in-process here
+and pipes it to `receive` over ssh, which can only STAGE it (a 0600 file); and
+`exec`, run by a login-session launchd agent, moves anything staged into the
+keychain, resolves every `_REF` into the environment, and execs the command.
+That is how a login-session launcher gets an API key and the store address.
+
+SETTINGS (environment, then the conf): SECRET_NAMES, the comma-separated
+names this tool manages (default below); SECRET_REMOTES, a JSON object
+mapping each ssh alias `send` may deliver to onto its remote interpreter and
+this tool's path there, e.g. {"laptop": {"python": "$HOME/bin/python3",
+"tool": "$HOME/kit/tools/secret.py"}}; unset, `send` delivers nowhere.
+WORKBENCH_CONF and SECRET_STAGING_DIR move the conf and the staging folder.
+
+Windows is NOT implemented and says so loudly rather than falling back to
+plaintext. A silent fallback would put the value straight back in the file
+this exists to empty (rules/shared/memory-integrity.md rule 2).
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import platform
 import re
 import subprocess
 import sys
-from pathlib import Path
 
-CONF = Path(
-    os.environ.get("WORKBENCH_CONF", str(Path.home() / ".claude" / "workbench.conf"))
-).expanduser()
-STAGING = Path(
-    os.environ.get(
-        "SECRET_STAGING_DIR", str(Path.home() / ".claude" / "secret-staging")
-    )
-).expanduser()
+CONF = os.path.expanduser(
+    os.environ.get("WORKBENCH_CONF") or "~/.claude/workbench.conf"
+)
+# MEMDB_URL is a secret: the shared store wants a password and the URL carries
+# it (a passwordless URL fails inside pg8000's auth, measured from the Mac
+# 2026-10-16).
+DEFAULT_SECRET_NAMES = (
+    "TAILSCALE_API_KEY",
+    "TAILSCALE_AUTH_KEY",
+    "ZEN_API_KEY",
+    "MEMDB_URL",
+)
+NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REF_PREFIX = "keychain:"
-NOT_FOUND_RC = 44
-DEFAULT_SECRET_NAMES = ("API_KEY", "ACCESS_TOKEN", "DATABASE_URL", "SERVICE_TOKEN")
-NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-REMOTE_ALIAS_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+STAGING = os.path.expanduser(
+    os.environ.get("SECRET_STAGING_DIR") or "~/.claude/secret-staging"
+)
 
 
-def secret_names() -> tuple[str, ...]:
-    raw = os.environ.get("SECRET_NAMES")
+def setting(name: str, conf: dict[str, str] | None = None) -> str:
+    """$NAME when set and non-empty, else NAME from the conf, else ''."""
+    return os.environ.get(name) or (parse_conf() if conf is None else conf).get(
+        name, ""
+    )
+
+
+def secret_names(conf: dict[str, str] | None = None) -> tuple[str, ...]:
+    """SECRET_NAMES, else the defaults. Raises ValueError on a non-name."""
+    raw = setting("SECRET_NAMES", conf)
     names = (
-        tuple(value.strip() for value in raw.split(",") if value.strip())
+        tuple(n.strip() for n in raw.split(",") if n.strip())
         if raw
         else DEFAULT_SECRET_NAMES
     )
-    if not all(NAME_PATTERN.fullmatch(name) for name in names):
-        raise ValueError(
-            "SECRET_NAMES must contain comma-separated environment variable names"
-        )
+    bad = [n for n in names if not NAME.match(n)]
+    if bad:
+        raise ValueError(f"SECRET_NAMES holds non-names: {', '.join(bad)}")
     return names
 
 
-def remote_config() -> dict[str, dict[str, str]]:
-    raw = os.environ.get("SECRET_REMOTES", "{}")
+def remotes(conf: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
+    """WHERE `send` DELIVERS, declared (docs/scoped-by-declaration.md):
+    SECRET_REMOTES, ssh alias -> (remote interpreter, this tool's path there).
+    Write `$HOME`, which the REMOTE shell expands to that machine's home; never
+    `~`: Git for Windows' ssh rewrote `~/dev/...` to the PC's OWN home before
+    sending it, measured 2026-10-16. Unset is {}; malformed raises ValueError."""
+    raw = setting("SECRET_REMOTES", conf) or "{}"
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"SECRET_REMOTES must be a JSON object: {exc}") from exc
+        raise ValueError(f"SECRET_REMOTES is not JSON: {exc}") from None
+    out: dict[str, tuple[str, str]] = {}
     if not isinstance(parsed, dict):
         raise ValueError("SECRET_REMOTES must be a JSON object")
-    for alias, remote in parsed.items():
-        if (
-            not isinstance(alias, str)
-            or not REMOTE_ALIAS_PATTERN.fullmatch(alias)
-            or not isinstance(remote, dict)
-            or not isinstance(remote.get("python"), str)
-            or not isinstance(remote.get("tool"), str)
+    for alias, spec in parsed.items():
+        if not (
+            isinstance(spec, dict)
+            and isinstance(spec.get("python"), str)
+            and isinstance(spec.get("tool"), str)
+            and re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", alias)
         ):
             raise ValueError(
-                "each SECRET_REMOTES entry needs a safe alias, python, and tool path"
+                f"SECRET_REMOTES[{alias!r}] needs a plain alias, python and tool"
             )
-    return parsed
+        out[alias] = (spec["python"], spec["tool"])
+    return out
 
 
-def parse_conf(path: Path = CONF) -> dict[str, str]:
-    result: dict[str, str] = {}
+def parse_conf(path: str = CONF) -> dict[str, str]:
+    """KEY=value pairs. A missing file is {} and never an exception."""
+    out: dict[str, str] = {}
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
     except FileNotFoundError:
-        return result
+        return out
     for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         if line.startswith("export "):
             line = line[len("export ") :]
-        key, _, value = line.partition("=")
-        result[key.strip()] = value.strip().strip('"').strip("'")
-    return result
+        key, _, val = line.partition("=")
+        val = val.strip().strip('"').strip("'")
+        out[key.strip()] = val
+    return out
 
 
-def keystore_service(reference: str) -> str:
-    if not reference.startswith(REF_PREFIX):
-        raise ValueError(f"not a keystore reference: {reference!r}")
-    return reference[len(REF_PREFIX) :]
+def _keychain_service(ref: str) -> str:
+    if not ref.startswith(REF_PREFIX):
+        raise ValueError(f"not a keystore reference: {ref!r}")
+    return ref[len(REF_PREFIX) :]
 
 
 class KeystoreUnavailable(RuntimeError):
-    """The keystore could not be queried; this does not mean an item is absent."""
+    """The keystore could not be ASKED. Never the same answer as "absent"."""
 
 
-def classify_lookup(returncode: int, stdout: str, stderr: str) -> str | None:
-    if returncode == 0:
+# `security find-generic-password -w` exit codes, MEASURED on the Mac
+# 2026-10-16 over ssh. 44 is the only "the item does not exist" answer:
+#   44, stderr "security: SecKeychainSearchCopyNext: The specified item could
+#       not be found in the keychain."
+#   36, no stderr, for zen-api-key, an item that DOES exist (its attributes
+#       read fine): the login keychain is locked in an ssh session.
+# Every non-zero code used to return None, so `list` printed MISSING for a key
+# that was there and every caller was told "no secret" when the truth was "could
+# not ask" (rules/shared/memory-integrity.md rule 2).
+NOT_FOUND_RC = 44
+
+
+def classify_lookup(rc: int, stdout: str, stderr: str) -> str | None:
+    """The value, None for a genuinely absent item, or KeystoreUnavailable.
+
+    Pure, so the measured exit codes are asserted without a keychain. The
+    exception text carries the exit code and stderr only, never stdout.
+    """
+    if rc == 0:
         return stdout.rstrip("\n")
-    if returncode == NOT_FOUND_RC:
+    if rc == NOT_FOUND_RC:
         return None
     detail = f": {stderr.strip()}" if stderr.strip() else ""
-    raise KeystoreUnavailable(f"keystore could not be read (exit {returncode}){detail}")
+    hint = (
+        " (36 is a locked keychain, which is every ssh session; run it "
+        "from the Mac's login session)"
+        if rc == 36
+        else ""
+    )
+    raise KeystoreUnavailable(
+        f"keychain could not be read, security exit {rc}{detail}{hint}"
+    )
 
 
 def keystore_get(service: str) -> str | None:
+    """The value, or None if the item is absent. Raises KeystoreUnavailable
+    when the keystore cannot be asked, which is not absence."""
     if platform.system() != "Darwin":
         raise NotImplementedError(
-            f"no keystore backend for {platform.system()}; configure one before use"
+            f"no keystore backend for {platform.system()}. Implement one before "
+            "putting a secret back in workbench.conf."
         )
-    process = subprocess.run(
+    proc = subprocess.run(
         ["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
         capture_output=True,
         text=True,
     )
-    return classify_lookup(process.returncode, process.stdout, process.stderr)
+    return classify_lookup(proc.returncode, proc.stdout, proc.stderr)
 
 
 def keystore_set(service: str, value: str) -> None:
     if platform.system() != "Darwin":
-        raise NotImplementedError(f"no keystore backend for {platform.system()}")
-    process = subprocess.run(
+        raise NotImplementedError(f"no keystore backend for {platform.system()}.")
+    # -U updates in place instead of erroring when the item already exists.
+    proc = subprocess.run(
         [
             "/usr/bin/security",
             "add-generic-password",
             "-s",
             service,
             "-a",
-            os.environ.get("USER", "owner"),
+            os.environ.get("USER", "claude"),
             "-w",
             value,
             "-U",
@@ -156,51 +228,64 @@ def keystore_set(service: str, value: str) -> None:
         capture_output=True,
         text=True,
     )
-    if process.returncode:
+    if proc.returncode == 36:
+        raise KeystoreUnavailable(
+            f"keychain write refused for {service}, "
+            f"security exit 36 (locked in this session)"
+        )
+    if proc.returncode != 0:
         raise RuntimeError(
-            f"keystore write failed for {service}: {process.stderr.strip()}"
+            f"keychain write failed for {service}: {proc.stderr.strip()}"
         )
 
 
-def ensure_ref(name: str, service: str, conf_path: Path = CONF) -> None:
+def _ensure_ref(name: str, service: str, conf_path: str | None = None) -> None:
+    """Append `<name>_REF=keychain:<service>` to the conf unless it is there."""
+    conf_path = conf_path or CONF
     if parse_conf(conf_path).get(f"{name}_REF") != f"{REF_PREFIX}{service}":
-        conf_path.parent.mkdir(parents=True, exist_ok=True)
-        with conf_path.open("a", encoding="utf-8") as stream:
-            stream.write(f"{name}_REF={REF_PREFIX}{service}\n")
+        with open(conf_path, "a", encoding="utf-8") as fh:
+            fh.write(f"{name}_REF={REF_PREFIX}{service}\n")
 
 
-def receive(name: str, value: str, staging: Path = STAGING) -> Path:
-    staging.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        staging.chmod(0o700)
-    except OSError:
-        pass
-    path = staging / name
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-        stream.write(value)
+def receive(name: str, value: str, staging: str | None = None) -> str:
+    """Stage a value for the login session to import. Returns the path.
+
+    The file is created 0600 inside a 0700 directory and is deleted by
+    import_staged the moment the keychain holds the value.
+    """
+    staging = staging or STAGING
+    os.makedirs(staging, mode=0o700, exist_ok=True)
+    path = os.path.join(staging, name)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(value)
     return path
 
 
-def import_staged(staging: Path = STAGING) -> list[str]:
+def import_staged(staging: str | None = None) -> list[str]:
+    """Move staged values into the keystore and delete each file once its value
+    reads back. Raises (KeystoreUnavailable, RuntimeError) and keeps the file
+    when the keystore will not take it."""
+    staging = staging or STAGING
     try:
-        names = sorted(path.name for path in staging.iterdir())
+        names = sorted(os.listdir(staging))
     except FileNotFoundError:
         return []
-    moved = []
+    moved: list[str] = []
     for name in names:
         if name not in secret_names():
             continue
-        path = staging / name
-        value = path.read_text(encoding="utf-8").strip()
+        path = os.path.join(staging, name)
+        with open(path, encoding="utf-8") as fh:
+            value = fh.read().strip()
         service = name.lower().replace("_", "-")
         keystore_set(service, value)
         if keystore_get(service) != value:
             raise RuntimeError(
-                f"{name} did not read back from the keystore; staged file is retained"
+                f"{name} did not read back from the keystore; its staged file is kept"
             )
-        ensure_ref(name, service)
-        path.unlink()
+        _ensure_ref(name, service)
+        os.remove(path)
         moved.append(name)
     return moved
 
@@ -208,259 +293,450 @@ def import_staged(staging: Path = STAGING) -> list[str]:
 def secret_env(
     conf: dict[str, str], environ: dict[str, str], getter=None
 ) -> tuple[dict[str, str] | None, str]:
+    """The environment with every `_REF` resolved, or (None, why not).
+
+    Pure apart from `getter` (keystore_get by default). A name already in the
+    environment is left alone. Any ref that cannot be read is a refusal, never
+    a quietly smaller environment.
+    """
     getter = getter or keystore_get
-    result = dict(environ)
+    env = dict(environ)
     for key in sorted(conf):
         if not key.endswith("_REF"):
             continue
-        name = key[:-4]
-        if result.get(name):
+        name = key[: -len("_REF")]
+        if env.get(name):
             continue
         try:
-            value = getter(keystore_service(conf[key]))
+            val = getter(_keychain_service(conf[key]))
         except (KeystoreUnavailable, ValueError) as exc:
             return None, f"{name}: {exc}"
-        if value is None:
-            return None, f"{name}: referenced keystore item does not exist"
-        result[name] = value
-    return result, ""
+        if val is None:
+            return None, f"{name}: {key} names a keystore item that does not exist"
+        env[name] = val
+    return env, ""
 
 
 def resolve(name: str, conf: dict[str, str] | None = None) -> str | None:
-    value = os.environ.get(name)
-    if value:
-        return value
+    """Environment first, then a `_REF` into the keystore, then a legacy
+    plaintext value in the conf. A keystore that cannot be asked RAISES
+    KeystoreUnavailable rather than returning None.
+
+    The legacy branch is deliberate and TEMPORARY: it keeps every existing
+    consumer working during the migration. It also WARNS on stderr, so a value
+    still sitting in plaintext is visible rather than comfortable.
+    """
+    env = os.environ.get(name)
+    if env:
+        return env
     conf = parse_conf() if conf is None else conf
-    reference = conf.get(f"{name}_REF", "")
-    if reference:
-        value = keystore_get(keystore_service(reference))
-        if value:
-            return value
+    ref = conf.get(f"{name}_REF", "")
+    if ref:
+        got = keystore_get(_keychain_service(ref))
+        if got:
+            return got
         print(
-            f"[secret] {name} reference has no keystore item; set it with secret.py set {name}",
+            f"[secret] {name}_REF points at {ref} but no such keystore item "
+            f"exists, so {name} is UNRESOLVED. Add it: "
+            f"tools/secret.py set {name}",
             file=sys.stderr,
         )
         return None
-    value = conf.get(name)
-    if value:
+    legacy = conf.get(name)
+    if legacy:
         print(
-            f"[secret] {name} remains plaintext in the config; run secret.py migrate",
+            f"[secret] {name} is still a PLAINTEXT value in {CONF}. "
+            f"Move it: tools/secret.py migrate",
             file=sys.stderr,
         )
-    return value
+        return legacy
+    return None
 
 
 def migrate() -> int:
+    """Move plaintext values into the keystore and rewrite the conf to refs.
+
+    Never prints a value, on any path, including failure paths.
+    """
     conf = parse_conf()
-    moved = []
+    moved: list[str] = []
     for name in secret_names():
-        value = conf.get(name)
-        if not value:
+        val = conf.get(name)
+        if not val:
             continue
         service = name.lower().replace("_", "-")
-        keystore_set(service, value)
-        if keystore_get(service) != value:
+        keystore_set(service, val)
+        # Read it back. A write that did not land must not be followed by
+        # deleting the only copy.
+        if keystore_get(service) != val:
             print(
-                f"[secret] {name} did not read back; config left unchanged",
+                f"[secret] {name} did NOT read back from the keystore. "
+                f"Conf left untouched.",
                 file=sys.stderr,
             )
             return 1
         moved.append(name)
     if not moved:
-        print("[secret] no plaintext values to migrate")
+        print("[secret] nothing to migrate: no plaintext secrets in the conf.")
         return 0
-    output = []
-    for raw in CONF.read_text(encoding="utf-8").splitlines(keepends=True):
-        line = raw.strip()
-        key = line.split("=", 1)[0].strip() if "=" in line else ""
+
+    with open(CONF, encoding="utf-8") as fh:
+        lines = fh.readlines()
+    out: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        key = stripped.split("=", 1)[0].strip() if "=" in stripped else ""
         if key in moved:
-            output.append(f"{key}_REF={REF_PREFIX}{key.lower().replace('_', '-')}\n")
+            service = key.lower().replace("_", "-")
+            out.append(f"{key}_REF={REF_PREFIX}{service}\n")
         else:
-            output.append(raw)
-    CONF.write_text("".join(output), encoding="utf-8")
-    print(f"[secret] migrated {len(moved)} value(s) to the keystore")
+            out.append(raw)
+    with open(CONF, "w", encoding="utf-8") as fh:
+        fh.writelines(out)
+    print(
+        f"[secret] moved {len(moved)} secret(s) into the keystore and "
+        f"replaced them with references: {', '.join(moved)}"
+    )
     return 0
 
 
 def cmd_list() -> int:
     conf = parse_conf()
     for name in secret_names():
-        reference = conf.get(f"{name}_REF")
-        if reference:
+        ref = conf.get(f"{name}_REF")
+        if ref:
             try:
                 state = (
                     "present"
-                    if keystore_get(keystore_service(reference)) is not None
+                    if keystore_get(_keychain_service(ref)) is not None
                     else "MISSING"
                 )
-            except (KeystoreUnavailable, NotImplementedError) as exc:
-                state = f"UNREADABLE, {exc}"
-            print(f"{name}: {reference} [{state}]")
+            except KeystoreUnavailable as exc:
+                state = f"UNREADABLE HERE, {exc}"
+            print(f"{name}: {ref}  [{state}]")
         elif conf.get(name):
-            print(f"{name}: plaintext in config [migrate it]")
+            print(f"{name}: PLAINTEXT IN CONF  [move it: tools/secret.py migrate]")
         else:
             print(f"{name}: not configured")
-    return 0
-
-
-def send(name: str, alias: str) -> int:
-    try:
-        remotes = remote_config()
-    except ValueError as exc:
-        print(f"[secret] {exc}", file=sys.stderr)
-        return 2
-    if alias not in remotes:
-        print(f"[secret] no configured remote for alias {alias!r}", file=sys.stderr)
-        return 2
-    if name not in secret_names():
-        print(f"[secret] {name} is not in SECRET_NAMES", file=sys.stderr)
-        return 2
-    try:
-        value = resolve(name)
-    except (KeystoreUnavailable, NotImplementedError) as exc:
-        print(f"[secret] {name}: {exc}", file=sys.stderr)
-        return 3
-    if not value:
-        print(f"[secret] {name} is not set; nothing sent", file=sys.stderr)
-        return 1
-    remote = remotes[alias]
-    process = subprocess.run(
-        ["ssh", alias, remote["python"], remote["tool"], "receive", name],
-        input=value,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    sys.stdout.write(process.stdout)
-    sys.stderr.write(process.stderr)
-    return process.returncode
-
-
-def exec_with_secrets(argv: list[str]) -> int:
-    if not argv or not os.path.isabs(argv[0]):
-        print("[secret] exec needs an absolute command path", file=sys.stderr)
-        return 2
-    try:
-        for name in import_staged():
-            print(f"[secret] imported staged value {name}", file=sys.stderr)
-    except (KeystoreUnavailable, RuntimeError, NotImplementedError) as exc:
-        print(f"[secret] staged value could not be imported: {exc}", file=sys.stderr)
-        return 3
-    environ, reason = secret_env(parse_conf(), dict(os.environ))
-    if environ is None:
-        print(f"[secret] refusing to start command: {reason}", file=sys.stderr)
-        return 3
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os.execve(argv[0], argv, environ)
     return 0
 
 
 def self_test() -> int:
     import tempfile
 
-    failures: list[str] = []
-    checks = 0
+    passed = failed = 0
 
-    def want(label: str, condition: bool) -> None:
-        nonlocal checks
-        checks += 1
-        print(f"  {'ok' if condition else 'FAIL'}  {label}")
-        if not condition:
-            failures.append(label)
+    def want(label: str, cond: bool) -> None:
+        nonlocal passed, failed
+        if cond:
+            passed += 1
+            print(f"PASS  {label}")
+        else:
+            failed += 1
+            print(f"FAIL  {label}")
 
-    with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp)
-        config = root / "config"
-        config.write_text(
-            "# comment\nNAME=value\nexport ACCESS_TOKEN_REF='keychain:access-token'\nignored\n",
-            encoding="utf-8",
-        )
-        parsed = parse_conf(config)
-        want("key-value config parses", parsed.get("NAME") == "value")
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "workbench.conf")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(
+                "# comment\n"
+                "REPO_PATH=/tmp/x\n"
+                "export ZEN_API_KEY='sk-plain'\n"
+                'TAILSCALE_API_KEY_REF="keychain:tailscale-api-key"\n'
+                "junkline\n"
+            )
+        c = parse_conf(p)
+        want("plain assignment parses", c.get("REPO_PATH") == "/tmp/x")
+        want("export prefix and quotes stripped", c.get("ZEN_API_KEY") == "sk-plain")
         want(
-            "export prefix and quotes are removed",
-            parsed.get("ACCESS_TOKEN_REF") == "keychain:access-token",
+            "ref value parses",
+            c.get("TAILSCALE_API_KEY_REF") == "keychain:tailscale-api-key",
         )
-        want("comment and invalid lines are ignored", "ignored" not in parsed)
-        want("missing config is empty", parse_conf(root / "missing") == {})
-    want("success returns keychain value", classify_lookup(0, "value\n", "") == "value")
+        want("junk and comments skipped", "junkline" not in c and "# comment" not in c)
+        want(
+            "missing file is {} not an exception",
+            parse_conf(os.path.join(td, "nope")) == {},
+        )
+
+    # THE MEASURED EXIT CODES (2026-10-16, see NOT_FOUND_RC). Absent and
+    # locked must be different answers, and locked must never be a value.
     want(
-        "not-found is distinct from a read error",
-        classify_lookup(NOT_FOUND_RC, "", "") is None,
+        "exit 0 returns the value, trailing newline stripped",
+        classify_lookup(0, "v\n", "") == "v",
+    )
+    want(
+        "exit 44 (item not found) is None, the one true absence",
+        classify_lookup(
+            44,
+            "",
+            "security: SecKeychainSearchCopyNext: The "
+            "specified item could not be found in the keychain.\n",
+        )
+        is None,
     )
     try:
         classify_lookup(36, "", "")
-        want("keychain failure raises", False)
-    except KeystoreUnavailable:
-        want("keychain failure raises", True)
+        want("exit 36 (locked keychain, ssh) RAISES rather than reading absent", False)
+    except KeystoreUnavailable as exc:
+        want(
+            "exit 36 (locked keychain, ssh) RAISES rather than reading absent",
+            "36" in str(exc) and "locked" in str(exc),
+        )
+    try:
+        classify_lookup(51, "leaked?", "denied")
+        want("any other failure raises too, and never carries stdout", False)
+    except KeystoreUnavailable as exc:
+        want(
+            "any other failure raises too, and never carries stdout",
+            "leaked?" not in str(exc) and "denied" in str(exc),
+        )
+
     want(
-        "keychain reference is unwrapped",
-        keystore_service("keychain:service") == "service",
+        "a ref strips its prefix",
+        _keychain_service("keychain:zen-api-key") == "zen-api-key",
     )
     try:
-        keystore_service("raw-value")
-        want("bare value is refused as a reference", False)
+        _keychain_service("sk-actually-a-secret")
+        want("a bare value is REFUSED as a ref", False)
     except ValueError:
-        want("bare value is refused as a reference", True)
-    with tempfile.TemporaryDirectory() as temp:
-        staging = Path(temp) / "staging"
-        staged = receive("ACCESS_TOKEN", "sample-value", staging)
+        want("a bare value is REFUSED as a ref", True)
+
+    # DISCRIMINATION: an absent keystore item must be distinguishable from a
+    # present one, or resolve() cannot tell "no secret" from "no answer".
+    if platform.system() == "Darwin":
         want(
-            "receive stages the value exactly",
-            staged.read_text(encoding="utf-8") == "sample-value",
+            "an absent keystore item returns None, not a value",
+            keystore_get("claude-selftest-definitely-absent-xyz") is None,
         )
+        try:
+            keystore_set("claude-selftest-roundtrip", "value-under-test")
+        except KeystoreUnavailable as exc:
+            # Said out loud, never counted as a pass: an ssh session cannot
+            # write the keychain, so the roundtrip is unproven HERE.
+            print(f"SKIP  keychain roundtrip, unprovable in this session: {exc}")
+        else:
+            want(
+                "a written keystore item reads back exactly",
+                keystore_get("claude-selftest-roundtrip") == "value-under-test",
+            )
+            subprocess.run(
+                [
+                    "/usr/bin/security",
+                    "delete-generic-password",
+                    "-s",
+                    "claude-selftest-roundtrip",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            want(
+                "and it is gone once deleted",
+                keystore_get("claude-selftest-roundtrip") is None,
+            )
+
+    # STAGING (the half of a cross-machine send that works over ssh).
+    with tempfile.TemporaryDirectory() as td:
+        stage = os.path.join(td, "staging")
+        path = receive("MEMDB_URL", "postgresql://u:pw@h/db", stage)
+        with open(path, encoding="utf-8") as fh:
+            want(
+                "receive stages the value verbatim",
+                fh.read() == "postgresql://u:pw@h/db",
+            )
         if os.name == "posix":
             want(
-                "staged file and directory are private",
-                staged.stat().st_mode & 0o777 == 0o600
-                and staging.stat().st_mode & 0o777 == 0o700,
+                "the staged file is 0600 and its directory 0700",
+                (os.stat(path).st_mode & 0o777) == 0o600
+                and (os.stat(stage).st_mode & 0o777) == 0o700,
             )
         want(
-            "empty staging directory imports no values",
-            import_staged(Path(temp) / "empty") == [],
+            "nothing staged imports nothing, and is not an error",
+            import_staged(os.path.join(td, "never-made")) == [],
         )
-    conf = {"ACCESS_TOKEN_REF": "keychain:access-token"}
-    environment, error = secret_env(
-        conf, {"PATH": "/bin"}, lambda service: "sample-value"
+
+    # EXEC'S ENVIRONMENT: every ref resolved, or a refusal naming which.
+    conf = {
+        "ZEN_API_KEY_REF": "keychain:zen-api-key",
+        "MEMDB_URL_REF": "keychain:memdb-url",
+        "REPO_PATH": "/x",
+    }
+    vals = {"zen-api-key": "k1", "memdb-url": "u1"}
+    env, why = secret_env(conf, {"PATH": "/bin"}, vals.get)
+    want(
+        "exec resolves every _REF into the environment",
+        why == ""
+        and env is not None
+        and env.get("ZEN_API_KEY") == "k1"
+        and env.get("MEMDB_URL") == "u1"
+        and env.get("PATH") == "/bin"
+        and "REPO_PATH" not in env,
+    )
+    env, why = secret_env(conf, {"MEMDB_URL": "set"}, vals.get)
+    want(
+        "a name already in the environment is left alone",
+        env is not None and env.get("MEMDB_URL") == "set",
+    )
+    env, why = secret_env(conf, {}, lambda s: None)
+    want("an absent item refuses and names it", env is None and "_REF" in why)
+
+    def locked(_s):
+        raise KeystoreUnavailable("keychain could not be read, security exit 36")
+
+    env, why = secret_env(conf, {}, locked)
+    want(
+        "a locked keychain refuses, distinctly from absent", env is None and "36" in why
     )
     want(
-        "reference becomes an environment value",
-        not error
-        and environment is not None
-        and environment.get("ACCESS_TOKEN") == "sample-value",
+        "send refuses a host it has no declared remote for",
+        send("MEMDB_URL", "nowhere-declared") == 2,
     )
-    environment, error = secret_env(
-        conf, {"ACCESS_TOKEN": "already-set"}, lambda _service: None
-    )
+    # With the host declared, so the NAME check is what refuses it.
+    saved_remotes = os.environ.get("SECRET_REMOTES")
+    os.environ["SECRET_REMOTES"] = '{"mac": {"python": "/nonexistent", "tool": "/x"}}'
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc = send("PATH", "mac")
     want(
-        "existing environment value takes precedence",
-        environment is not None and environment.get("ACCESS_TOKEN") == "already-set",
+        "send refuses a name that is not a declared secret",
+        rc == 2 and "not a declared secret" in err.getvalue(),
     )
-    environment, error = secret_env(conf, {}, lambda _service: None)
+    if saved_remotes is None:
+        os.environ.pop("SECRET_REMOTES", None)
+    else:
+        os.environ["SECRET_REMOTES"] = saved_remotes
+
+    # resolve() must prefer the environment, and must return None (never a
+    # stale value) when a ref points at nothing.
+    os.environ["CLAUDE_SELFTEST_KEY"] = "from-env"
     want(
-        "missing keystore value refuses",
-        environment is None and "ACCESS_TOKEN" in error,
+        "environment wins over the conf",
+        resolve("CLAUDE_SELFTEST_KEY", {"CLAUDE_SELFTEST_KEY": "from-conf"})
+        == "from-env",
     )
-    want("unconfigured remote alias is refused", "build-host" not in remote_config())
-    previous_remotes = os.environ.get("SECRET_REMOTES")
+    del os.environ["CLAUDE_SELFTEST_KEY"]
+    want(
+        "conf plaintext is still resolved during migration",
+        resolve("CLAUDE_SELFTEST_KEY", {"CLAUDE_SELFTEST_KEY": "from-conf"})
+        == "from-conf",
+    )
+    if platform.system() == "Darwin":
+        want(
+            "a ref with no keystore item resolves to None, not to something plausible",
+            resolve(
+                "CLAUDE_SELFTEST_KEY",
+                {"CLAUDE_SELFTEST_KEY_REF": "keychain:claude-selftest-absent-xyz"},
+            )
+            is None,
+        )
+
+    # SETTINGS: names and remotes come from the conf as well as the
+    # environment, because a launchd agent and an ssh `receive` have no
+    # environment of their own.
+    conf_only = {
+        "SECRET_NAMES": "ONE_KEY, TWO_KEY",
+        "SECRET_REMOTES": '{"laptop": {"python": "$HOME/py", "tool": "$HOME/s.py"}}',
+    }
+    saved = {k: os.environ.pop(k, None) for k in conf_only}
     try:
-        os.environ["SECRET_REMOTES"] = json.dumps(
-            {"build-host": {"python": "python3", "tool": "~/tools/secret.py"}}
+        want(
+            "SECRET_NAMES is read from the conf",
+            secret_names(conf_only) == ("ONE_KEY", "TWO_KEY"),
         )
         want(
-            "a configured hyphenated SSH alias is accepted",
-            "build-host" in remote_config(),
+            "no SECRET_NAMES anywhere is the defaults",
+            secret_names({}) == DEFAULT_SECRET_NAMES,
         )
+        want(
+            "SECRET_REMOTES maps an alias to its interpreter and tool",
+            remotes(conf_only) == {"laptop": ("$HOME/py", "$HOME/s.py")},
+        )
+        want("no SECRET_REMOTES declares no remote", remotes({}) == {})
+        for bad in ('["laptop"]', '{"a b": {"python": "p", "tool": "t"}}', "{x"):
+            try:
+                remotes({"SECRET_REMOTES": bad})
+                want(f"a malformed SECRET_REMOTES {bad!r} is refused", False)
+            except ValueError:
+                want(f"a malformed SECRET_REMOTES {bad!r} is refused", True)
+        try:
+            secret_names({"SECRET_NAMES": "OK, rm -rf"})
+            want("a SECRET_NAMES entry that is not a name is refused", False)
+        except ValueError:
+            want("a SECRET_NAMES entry that is not a name is refused", True)
     finally:
-        if previous_remotes is None:
-            os.environ.pop("SECRET_REMOTES", None)
-        else:
-            os.environ["SECRET_REMOTES"] = previous_remotes
-    print(f"secret self-test: {checks - len(failures)}/{checks} checks passed")
-    for failure in failures:
-        print(f"FAIL: {failure}")
-    return 1 if failures else 0
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+    print(f"\nassertions: {passed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+def send(name: str, host: str) -> int:
+    """This machine's value of `name` -> `host`'s staging, on ssh's stdin."""
+    try:
+        declared, names = remotes(), secret_names()
+    except ValueError as exc:
+        print(f"[secret] {exc}", file=sys.stderr)
+        return 2
+    if host not in declared:
+        print(
+            f"[secret] no declared remote for {host!r}; add it to SECRET_REMOTES.",
+            file=sys.stderr,
+        )
+        return 2
+    if name not in names:
+        print(f"[secret] {name} is not a declared secret.", file=sys.stderr)
+        return 2
+    try:
+        val = resolve(name)
+    except (KeystoreUnavailable, NotImplementedError) as exc:
+        print(f"[secret] {name}: {exc}", file=sys.stderr)
+        return 3
+    if not val:
+        print(
+            f"[secret] {name} is not set on this machine; nothing sent.",
+            file=sys.stderr,
+        )
+        return 1
+    py, tool = declared[host]
+    proc = subprocess.run(
+        ["ssh", host, py, tool, "receive", name],
+        input=val,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    # `receive` prints only its own status line, never the value.
+    sys.stdout.write(proc.stdout)
+    sys.stderr.write(proc.stderr)
+    return proc.returncode
+
+
+def exec_with_secrets(argv: list[str]) -> int:
+    """Import anything staged, resolve every ref, then exec argv. Never returns
+    on success. argv[0] must be an absolute path: launchd gives no useful PATH."""
+    if not argv or not os.path.isabs(argv[0]):
+        print("[secret] exec needs an absolute command path.", file=sys.stderr)
+        return 2
+    try:
+        for name in import_staged():
+            print(
+                f"[secret] exec: moved staged {name} into the keystore", file=sys.stderr
+            )
+    except (KeystoreUnavailable, RuntimeError, ValueError) as exc:
+        print(
+            f"[secret] exec: a staged secret could not be imported: {exc}",
+            file=sys.stderr,
+        )
+        return 3
+    env, why = secret_env(parse_conf(), dict(os.environ))
+    if env is None:
+        print(f"[secret] exec: refusing to start {argv[0]}: {why}", file=sys.stderr)
+        return 3
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execve(argv[0], argv, env)
+    return 0  # unreachable
 
 
 def main() -> int:
@@ -470,66 +746,66 @@ def main() -> int:
         return 0
     if args[0] == "--self-test":
         return self_test()
-    try:
-        names = secret_names()
-    except ValueError as exc:
-        print(f"secret: {exc}", file=sys.stderr)
-        return 2
     if args[0] == "send" and len(args) == 3:
         return send(args[1], args[2])
     if args[0] == "receive" and len(args) == 2:
         if sys.stdin.isatty():
-            print("secret: receive reads the value from stdin", file=sys.stderr)
+            print("[secret] receive reads the value from stdin.", file=sys.stderr)
+            return 2
+        try:
+            names = secret_names()
+        except ValueError as exc:
+            print(f"[secret] {exc}", file=sys.stderr)
             return 2
         if args[1] not in names:
-            print(f"secret: {args[1]} is not in SECRET_NAMES", file=sys.stderr)
+            print(f"[secret] {args[1]} is not a declared secret.", file=sys.stderr)
             return 2
         value = sys.stdin.read().strip()
         if not value:
-            print("secret: refusing to stage an empty value", file=sys.stderr)
+            print("[secret] refusing to stage an empty value.", file=sys.stderr)
             return 2
         receive(args[1], value)
-        print(f"secret: staged {args[1]} for the next configured keystore import")
+        print(
+            f"[secret] staged {args[1]}; it moves into the keystore the next "
+            f"time `secret.py exec` runs in this machine's login session."
+        )
         return 0
     if args[0] == "exec" and len(args) >= 2:
         return exec_with_secrets(args[1:])
-    if args[0] == "list" and len(args) == 1:
+    if args[0] == "list":
         return cmd_list()
-    if args[0] == "migrate" and len(args) == 1:
+    if args[0] == "migrate":
         return migrate()
     if args[0] == "get" and len(args) == 2:
         try:
-            value = resolve(args[1])
-        except (KeystoreUnavailable, NotImplementedError) as exc:
-            print(f"secret: {args[1]}: {exc}", file=sys.stderr)
+            val = resolve(args[1])
+        except KeystoreUnavailable as exc:
+            print(f"[secret] {args[1]}: {exc}", file=sys.stderr)
             return 3
-        if value is None:
-            print(f"secret: {args[1]} is not configured", file=sys.stderr)
+        if val is None:
+            print(f"[secret] {args[1]} is not configured.", file=sys.stderr)
             return 1
-        print(value)
+        print(val)
         return 0
     if args[0] == "set" and len(args) == 2:
-        if args[1] not in names:
-            print(f"secret: {args[1]} is not in SECRET_NAMES", file=sys.stderr)
-            return 2
         if sys.stdin.isatty():
             print(
-                "secret: pipe the value through stdin; do not pass it as an argument",
+                "[secret] pipe the value in; never pass it in argv "
+                "(ps and shell history both keep it).",
                 file=sys.stderr,
             )
             return 2
         value = sys.stdin.read().strip()
         if not value:
-            print("secret: refusing to store an empty value", file=sys.stderr)
+            print("[secret] refusing to store an empty value.", file=sys.stderr)
             return 2
         service = args[1].lower().replace("_", "-")
-        try:
-            keystore_set(service, value)
-            ensure_ref(args[1], service)
-        except (NotImplementedError, RuntimeError) as exc:
-            print(f"secret: {exc}", file=sys.stderr)
-            return 3
-        print(f"secret: stored {args[1]} in the keystore and referenced it from config")
+        keystore_set(service, value)
+        _ensure_ref(args[1], service)
+        print(
+            f"[secret] stored {args[1]} in the keystore and referenced it "
+            f"from the config."
+        )
         return 0
     print(__doc__)
     return 2

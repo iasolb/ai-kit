@@ -284,6 +284,8 @@ def self_test() -> int:
             and found[1]["model"] == "model"
             and found[1]["time"] == "created",
         )
+        total = readonly.execute("select sum(cost) from message").fetchone()[0]
+        want("total cost sums to the fixture's value", abs(total - 0.20) < 1e-9)
         want(
             "session costs are read",
             session_costs(readonly) == {"a": 0.05, "b": 0.15, "c": 0.0},
