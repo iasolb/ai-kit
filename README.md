@@ -12,9 +12,7 @@ edges included.
 |---|---|
 | `gatefloor.py` | Runs a test gate and fails it unless at least N checks passed, so an agent cannot go green by deleting tests. |
 | `gate-selftest.py` | Counts the assertions a self-test really ran; one that printed nothing counts as zero, not as a pass. |
-| `check-confined.py` | Checks that a branch's diff stayed inside the files a task was allowed to touch. |
 | `check-tool-contracts.py` | Finds scripts that parse another script's human-readable output, and assertions hard-coded to pass. |
-| `summarize-log.py` | Summarizes a long log with a cheap hosted model over plain HTTP (needs `ZEN_API_KEY`). |
 | `prose-stats.py` | Word and dash counts for prose files, for keeping agent instructions short. |
 | `toon.py` | Encodes JSON as TOON, a compact text format for handing structured data to a model (a list of same-shaped records becomes one header plus rows), decodes it back, and `check` proves a file round-trips without dropping a key. One file: `from toon import encode, decode`. |
 | `find-duplicates.py` | Finds the same paragraph written in two places across your markdown (agent instructions, docs, notes), skipping code blocks, tables and text marked superseded. Run it with `--root <repo> --paths docs rules`; needs `toon.py` beside it. |
