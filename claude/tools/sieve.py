@@ -50,13 +50,14 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 
 # Directories the sieve MAY drop from. Anything not listed is never swept.
 # Enumerated, never inferred (docs/scoped-by-declaration.md).

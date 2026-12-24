@@ -14,13 +14,14 @@ Hard requirements from the task description are respected:
 - It never deletes anything.
 - Skips the current branch, the selected base branch, and any additional branches
   supplied with --skip-branch.
-- Repo is resolved from this file's location: Path(__file__).resolve().parent.parent
+- Repo is resolved from this file's location: Path(os.path.abspath(__file__)).parent.parent
 - If a branch cannot be read, it is UNREADABLE with a reason.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ from pathlib import Path
 
 def repo_root() -> Path:
     # Resolve the repository root from this file's location, as required.
-    return Path(__file__).resolve().parent.parent
+    return Path(os.path.abspath(__file__)).parent.parent
 
 
 def git_cmd(repo: Path, args: list[str]) -> subprocess.CompletedProcess:

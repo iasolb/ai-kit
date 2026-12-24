@@ -41,7 +41,7 @@ import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 # Override these defaults when the worktree or driver-state directories live
 # elsewhere. Defaults are relative to the repository, not a particular machine.
 DRIVER_LOGS = Path(

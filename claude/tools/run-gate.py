@@ -34,13 +34,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 
 
 def _load(name: str):
     """Import a sibling tool whose filename has a hyphen."""
     spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), Path(__file__).resolve().parent / f"{name}.py"
+        name.replace("-", "_"), Path(os.path.abspath(__file__)).parent / f"{name}.py"
     )
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

@@ -40,12 +40,13 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 
 # ENTRY POINTS, enumerated. Anything git-tracked and reachable from one of
 # these is reached. A glob here, never a guess at runtime.

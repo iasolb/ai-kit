@@ -44,7 +44,9 @@ import sys
 from pathlib import Path
 
 # Set GATE_REPO_NAME when the repository directory name differs from its slug.
-REPO_NAME = os.environ.get("GATE_REPO_NAME", Path(__file__).resolve().parents[1].name)
+REPO_NAME = os.environ.get(
+    "GATE_REPO_NAME", Path(os.path.abspath(__file__)).parents[1].name
+)
 SYSTEM_PYTHON = ("python", "python3")
 SYSTEM_PYTHON_PATH = re.compile(
     r"^(?:[A-Za-z]:[\\/].*[\\/]AppData[\\/]Local[\\/]Programs[\\/]"
@@ -325,7 +327,7 @@ def audit() -> int:
     import pathlib
 
     spec = importlib.util.spec_from_file_location(
-        "memdb", pathlib.Path(__file__).resolve().parent / "memdb.py"
+        "memdb", pathlib.Path(os.path.abspath(__file__)).parent / "memdb.py"
     )
     memdb = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

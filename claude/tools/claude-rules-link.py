@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 IMPORT_RE = re.compile(r"^\s*@(rules/\S+\.md)\s*$")
 
 

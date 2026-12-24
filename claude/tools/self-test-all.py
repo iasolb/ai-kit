@@ -49,12 +49,13 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.path.abspath(__file__)).parent.parent
 TOOLS = REPO / "tools"
 HOOKS = REPO / "hooks"
 INTERPRETER = sys.executable

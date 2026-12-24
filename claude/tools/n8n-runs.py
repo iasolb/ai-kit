@@ -9,6 +9,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def last_started(text: str) -> str | None:
 
 
 def load_api(host: str = ""):
-    here = Path(__file__).resolve().parent
+    here = Path(os.path.abspath(__file__)).parent
     spec = importlib.util.spec_from_file_location("n8n_deploy", here / "n8n-deploy.py")
     if spec is None or spec.loader is None:
         return lambda path: (0, "cannot load n8n-deploy.py")

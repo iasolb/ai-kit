@@ -49,11 +49,12 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import pathlib
 import re
 import sys
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(os.path.abspath(__file__)).parent.parent
 TOOLS = REPO / "tools"
 BASELINE = TOOLS / "tool-contracts-baseline.json"
 

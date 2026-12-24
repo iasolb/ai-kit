@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(os.path.abspath(__file__)).parents[1]
 KEY_DIR_ENV = "N8N_KEY_DIR"
 # Override N8N_KEY_DIR when keys are stored elsewhere. The default is
 # ~/.config/n8n-deploy, with one file per instance and no key in the repository.

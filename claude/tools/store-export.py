@@ -39,10 +39,11 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.path.abspath(__file__)).parent
 REPO = HERE.parent
 
 # WHAT IS EXPORTED, DECLARED (`docs/scoped-by-declaration.md`). A tool that

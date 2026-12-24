@@ -31,7 +31,7 @@ def _default_gate() -> str:
     Built from the repo root and the running interpreter so no machine path
     or account name is baked in. The lint lives in the repo's own tools dir.
     """
-    lint = Path(__file__).resolve().parent.parent / "tools" / "lint.py"
+    lint = Path(os.path.abspath(__file__)).parent.parent / "tools" / "lint.py"
     if os.name == "nt":
         return "%s %s --errors-only" % (
             _git_bash_spelling(sys.executable),
@@ -299,7 +299,7 @@ def main(argv=None):
     repo = (
         Path(args.repo).resolve()
         if args.repo
-        else Path(__file__).resolve().parent.parent
+        else Path(os.path.abspath(__file__)).parent.parent
     )
 
     try:
