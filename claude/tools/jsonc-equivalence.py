@@ -3,8 +3,8 @@
 Configuration locations can be overridden with OPENCODE_CONFIG,
 OPENCODE_CONFIG_BACKUP, and OPENCODE_CONFIG_NOTES. Defaults are
 ~/.config/opencode/opencode.jsonc, the system temporary directory's
-opencode/config-original.jsonc, and opencode-config-notes.md beside the active
-config. The original file is the portable baseline; no owner's config hash or
+opencode/config-original.jsonc, and the repo's docs/opencode-config-notes.md
+(else the one beside the active config). The original file is the portable baseline; no owner's config hash or
 size is embedded in this tool.
 """
 
@@ -29,11 +29,21 @@ BACKUP = Path(
         str(Path(tempfile.gettempdir()) / "opencode" / "config-original.jsonc"),
     )
 ).expanduser()
-NOTES = Path(
-    os.environ.get(
-        "OPENCODE_CONFIG_NOTES", str(CONFIG.parent / "opencode-config-notes.md")
+
+
+def _default_notes() -> Path:
+    """The repo's docs/opencode-config-notes.md when it has one, else the file
+    beside the active config. abspath, not resolve(): a linked copy reads the
+    repo that holds the link."""
+    in_repo = (
+        Path(os.path.abspath(__file__)).parent.parent
+        / "docs"
+        / "opencode-config-notes.md"
     )
-).expanduser()
+    return in_repo if in_repo.is_file() else CONFIG.parent / "opencode-config-notes.md"
+
+
+NOTES = Path(os.environ.get("OPENCODE_CONFIG_NOTES") or _default_notes()).expanduser()
 
 
 def comment_lines(text: str) -> list[str]:

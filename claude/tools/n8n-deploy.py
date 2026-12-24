@@ -29,15 +29,19 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import machinelib  # noqa: E402
+
 REPO = Path(os.path.abspath(__file__)).parents[1]
 KEY_DIR_ENV = "N8N_KEY_DIR"
-# Override N8N_KEY_DIR when keys are stored elsewhere. The default is
-# ~/.config/n8n-deploy, with one file per instance and no key in the repository.
+# The key sits in state/secrets/ BESIDE the repo (machinelib's state dir), one
+# file per instance and never in the repository. N8N_KEY_DIR overrides it.
 KEY_DIR = Path(
-    os.environ.get(KEY_DIR_ENV, Path.home() / ".config" / "n8n-deploy")
+    os.environ.get(KEY_DIR_ENV) or (machinelib.state_dir() / "secrets")
 ).expanduser()
 KEY_FILE = KEY_DIR / "n8n-api-key"
-MOUNTED = REPO / "automation" / "workflows"
+# The container mounts the MAIN checkout, read-only. A lane's copy of a
+# workflow is invisible to it, which is why --copy exists.
+MOUNTED = machinelib.main_checkout(REPO) / "automation" / "workflows"
 WORKFLOWS_DIR_ENV = "N8N_WORKFLOWS_DIR"
 
 
