@@ -55,7 +55,7 @@ REPO = HERE.parent
 # correctness requirement rather than tidiness. Migrations apply in numeric
 # order, so a generated seed must land AFTER every DDL migration that also
 # introduces rows. The first draft of this put the stored questions at 002 while
-# `007_sky_knowledge.sql` seeded three of its own, which meant the file
+# a 007 migration seeded three of its own, which meant the file
 # regenerated from the live store applied FIRST and the hand-written copy in 007
 # overwrote it with whatever it said months ago. Renumber upward when a new DDL
 # migration passes these.

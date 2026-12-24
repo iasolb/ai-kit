@@ -16,11 +16,11 @@ not one of them was visible:
   B  A LIVE STORED QUERY NO MIGRATION CREATES. Same shape, for `queries` rows,
      which are DATA that behaves like schema (golden rule A6: the question is
      stored, not remembered).
-  C  A MIGRATION THAT WAS NEVER APPLIED. `db/006_sky_knowledge.sql` had sat
-     unapplied for nine days: the `sky_knowledge` table did not exist and
-     neither did its three stored questions, so `sky_open`, `sky_cost` and
-     `sky_tenants` answered nothing for anyone who called them.
-  D  TWO FILES CLAIMING ONE VERSION NUMBER. That is what hid C: the sky file
+  C  A MIGRATION THAT WAS NEVER APPLIED. `db/006_lessons.sql` had sat
+     unapplied for nine days: the `lessons` table did not exist and neither
+     did its three stored questions, so `lessons_open`, `lessons_cost` and
+     `lessons_by_site` answered nothing for anyone who called them.
+  D  TWO FILES CLAIMING ONE VERSION NUMBER. That is what hid C: the lessons file
      held number 6, `schema_version` had a row 6 with a completely different
      note, and a reader matching file to version saw a 6 and stopped looking.
 
@@ -258,16 +258,16 @@ def self_test() -> int:
             len(found) == 1 and found[0].startswith("B") and "commands_for" in found[0],
         )
 
-        # C: the sky migration's exact state for nine days.
-        (db / "006_sky_knowledge.sql").write_text(
-            "CREATE TABLE IF NOT EXISTS sky_knowledge (id bigserial);\n"
-            "INSERT INTO queries (name) VALUES ('sky_open');\n",
+        # C: the lessons migration's exact state for nine days.
+        (db / "006_lessons.sql").write_text(
+            "CREATE TABLE IF NOT EXISTS lessons (id bigserial);\n"
+            "INSERT INTO queries (name) VALUES ('lessons_open');\n",
             encoding="utf-8",
         )
         found = audit(db, {"jobs"}, {"v_cards"}, {"cards"}, {1})
         want(
             "a migration with no schema_version row is finding C",
-            any(f.startswith("C") and "006_sky" in f for f in found),
+            any(f.startswith("C") and "006_lessons" in f for f in found),
         )
         want(
             "and an unapplied migration's table is NOT also reported as "
@@ -287,7 +287,7 @@ def self_test() -> int:
         want(
             "and the collision names BOTH files, so it is actionable",
             any(
-                "006_commands.sql" in f and "006_sky_knowledge.sql" in f
+                "006_commands.sql" in f and "006_lessons.sql" in f
                 for f in found
                 if f.startswith("D")
             ),
@@ -307,7 +307,8 @@ def self_test() -> int:
             not any("003_heartbeat" in f for f in found),
         )
         want(
-            "and a file WITHOUT the marker still is", any("006_sky" in f for f in found)
+            "and a file WITHOUT the marker still is",
+            any("006_lessons" in f for f in found),
         )
 
         # A MISSING db/ DIRECTORY MUST NOT READ AS CLEAN: with nothing declared,
