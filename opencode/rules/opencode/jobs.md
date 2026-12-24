@@ -1,51 +1,50 @@
 # Jobs (opencode)
 
-The card pipeline, adapted for opencode.
+How an opencode run works an order. Writing orders, the queue and the passes
+are in this kit's `claude/rules/claude/jobs.md`; work is always
+owner-initiated, and a run never authors or launches its own.
 
-## The hard rule
+## One order, end to end, no stops
 
-The owner initiates jobs, never the tool. A session does not author its own
-cards and does not flip a gated card runnable. Finding that something needs
-a card means saying so and stopping.
+- **The order is the whole reading list.** Read only what it names.
+- **One order per run.** If it asks for more than one thing, do the first and
+  report the rest. Finish by pasting real output as evidence, running the
+  gate, reporting, and ending. Never roll into another order.
+- **The only legitimate end is the order finished.** Every other halt is a
+  defect: a prompt, a lost server, a restart, "waiting for input", a tidy
+  pause. If the environment can stop a run, the environment is the bug.
+  Record each stop (what the run had just done, what it was about to do) in
+  the permission persona's inbox. Nothing else observes a stall: the run
+  resumes, completes, and the log looks clean.
+- **A run that genuinely cannot proceed marks the order `blocked`** with the
+  reason written into it: a reported state, not a pause. Never end a turn
+  hoping someone says "continue".
 
-## The card pipeline
+## Refused commands
 
-The observe -> report -> approve -> execute shape
-(`docs/observe-report-approve.md`):
+- **The run's whole contract: run the command; if it is refused, record the
+  exact command and carry on.** Never diagnose the refusal, read the
+  permission config, or work out what is allowed.
+- **An order never mentions the permission list.** "X is not allowed yet"
+  creates work: a capable model goes to confirm the gap and spends the run
+  searching for a config file outside its reach. State a capability
+  positively ("docker is available") or say nothing.
 
-1. The owner starts a job (or a session observes a gap and reports it).
-2. Intake shapes it into ONE question that produces a yes/no decision, with
-   the context (the executor's whole reading list) and constraints, written
-   into `queue/inbox.md` or `queue/jobs/` with a `- [ ] pending` approval
-   checkbox.
-3. The owner approves (`question`-tool forms, chunked four at a time,
-   written into the report as `- [x] APPROVED`).
-4. A separate driver session works exactly ONE card end to end and stops.
-5. Cleanup Crew keeps the queue tidy: no dead cards, no duplicates, nothing
-   dangling.
+| what happened | where it goes |
+|---|---|
+| a raw refusal: rejected, rewritten, moved on | one row in the refusal log (a CSV) |
+| a judgement: a real hole, or one nobody should close without deciding | one line in the permission persona's inbox |
 
-## The driver's job
-
-- The card's Context list or task text IS the whole reading list. Read only
-  what the task requires.
-- One card per session. If the card asks for more than one thing, do the
-  first and report the rest.
-- Workday Mon-Thu the owner has only a phone: never propose a flow that
-  needs a browser or a web UI. Fridays they are at the computer all day.
-- Permission holes go to Fast Lane's INBOX, never fixed by the driver.
-- When finished: report to the card's report file, paste real output into
-  the Evidence block, then END. Never roll into the next card in the same
-  context.
+A refusal is structured data (command, order, time) to count and group. Mixed
+into the inbox, repeats of one known refusal grew it past what its reader
+could load in one call and buried the lines that needed a decision.
 
 ## Model preference
 
-A card may carry `model: cheap` as a cost preference — well-specified work
-on the small model — but the small/large split is never a gate. Never stall
-a card or ask the owner to restart over model usage.
+An order may say `model: cheap` as a cost preference. It is never a gate:
+never stall an order, or ask for a restart, over which model runs it.
 
 ## Wrap-up
 
-Each persona writes ONE LINE into `reports/personas/<name>/turns.md` — a
-pointer at the card report or rule file holding the detail, never a second
-copy. Cleanup Crew is the only writer of `reports/personas/_LOG.md`.
-Format and fold triggers: `reports/personas/README.md`.
+No per-persona turn log. A structural finding with more than one instance is
+a row in the store's findings table, holding a pointer, never a copy.

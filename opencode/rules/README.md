@@ -8,6 +8,9 @@ links.
 
 | File | What it settles |
 |---|---|
-| `opencode/git-github.md` | The ownership split (sessions open PRs, merging stays the owner's), repos a session owns, the feature-branch flow, and pathspec commits, adapted for the `permission` block. |
-| `opencode/permission-block.md` | The `permission` block as the opencode allowlist, its single writer, and how MCP-routed commands bypass the bash matcher. |
-| `opencode/jobs.md` | The order pipeline adapted for opencode. |
+| `opencode/git-github.md` | How the `permission` block enforces the Claude git rules: last match wins, the default denies, `gh` kept on the shell tool. |
+| `opencode/permission-block.md` | Live config versus template, six ways the matcher differs from Claude's, the `--auto` ban, MCP bypass, and never allowing a run's own new scripts. |
+| `opencode/jobs.md` | How a run works one order end to end: no stops, and where a refused command is recorded. |
+
+Each adds only what differs from its `../claude/rules/claude/` counterpart;
+read that first.
