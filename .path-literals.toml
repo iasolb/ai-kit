@@ -30,8 +30,3 @@ reason = "container path inside the n8n image"
 file = "n8n/docker-compose.yml"
 path = "/home/node/.n8n"
 reason = "container path inside the n8n image"
-
-[[allow]]
-file = "tools/toon.py"
-path = "C:/Users/x"
-reason = "self-test fixture"
