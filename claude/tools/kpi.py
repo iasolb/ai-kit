@@ -511,11 +511,24 @@ def kpi5(script, root, timeout):
 # --------------------------------------------------------------------------- #
 
 
+def _gh_login() -> str:
+    """The account gh is logged in as, or '' when it cannot say."""
+    try:
+        res = subprocess.run(
+            ["gh", "api", "user", "--jq", ".login"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
 def kpi6(owner=None):
     """Public non-fork repos that have a description and topics.
 
-    Set GITHUB_OWNER to the account slug to inspect.
-
+    The account is GITHUB_OWNER when set, else the one gh is logged in as.
 
     The definition is public and non-fork, so the fields include isPrivate and
     isFork even though the hand description of the command omitted them: a
@@ -540,9 +553,13 @@ def kpi6(owner=None):
     a passing self-test reported as failed and a duplication count that times
     out: `store:facts/framework/kpi_reports_a_passing_self_test_as_failed`.
     """
-    owner = owner or os.environ.get("GITHUB_OWNER", "").strip()
+    owner = owner or os.environ.get("GITHUB_OWNER", "").strip() or _gh_login()
     if not owner:
-        return "UNMEASURED (set GITHUB_OWNER to the account slug)", "GITHUB_OWNER", []
+        return (
+            "UNMEASURED (no GITHUB_OWNER and gh is not logged in)",
+            "gh api user",
+            [],
+        )
     cmd = [
         "gh",
         "repo",

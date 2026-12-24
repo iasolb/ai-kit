@@ -68,7 +68,6 @@ ROOTS = [
     # them. Listing them here is the difference between a tool that reports
     # litter and one that cries wolf; a check whose output is routinely
     # ignored has stopped being a check.
-    "tools/*.cmd",  # The owner launches these directly; see below
     ".gitignore",  # read by git, never named by a file
     ".gitattributes",  # ditto, and it carries the union-merge rules
     "*/.gitignore",
@@ -76,14 +75,6 @@ ROOTS = [
     "assets/**",  # source images and CSS for a site
     "state/*.toon",  # per-machine state, written by hooks each session
 ]
-
-# `tools/*.cmd` is in ROOTS for a reason worth stating, since it looks like a
-# blanket excuse. `tools/drivers.cmd` exists precisely BECAUSE no session may
-# launch it: the `Start-Process` argument-array form it replaced could never be
-# allowlisted (an array literal is failure mode 1, which no entry can fix), so
-# The owner launches the file instead. It is a human ENTRY POINT, like a hook is
-# a harness entry point. Reporting it as unreached every run would be the
-# permanently-red-instrument fault: a finding no sanctioned action can clear.
 
 # Directories whose contents are ARCHIVE by design: git is the record, nothing
 # is expected to point at them, and reporting them every run is noise. Named,
