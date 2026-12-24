@@ -6,7 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "agents"
 REQUIRED = ("name", "description", "tools", "model")
-ADDED = {"intake", "fast-lane", "cleanup-crew", "pathfinder"}
+# Agents that must exist. intake, cleanup-crew and pathfinder became passes of
+# the quarterback command (commands/quarterback.md); their files are gone.
+ADDED = {"fast-lane"}
 # Retired personas kept as one-line pointers (agents/README.md). Declared by
 # name, never inferred from a file's shape: an agent that lost its tools line
 # by accident must still fail.

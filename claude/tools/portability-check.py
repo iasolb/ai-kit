@@ -379,8 +379,13 @@ def self_test():
         repo = d0 / "repo"
         (repo / "tools").mkdir(parents=True)
         (repo / ".git").mkdir()
-        mod.__file__ = str(repo / "tools" / "machinelib.py")
-        saved_env = os.environ.pop("MEMORY_BANK_ROOT", None)
+        # The script that was run is where the search starts; REPO_PATH (the
+        # environment, then the machine's config file) wins over it. Both are
+        # isolated so this machine's own settings never leak into the test.
+        mod._invoked_script = lambda: repo / "tools" / "x.py"
+        saved_env = os.environ.pop("REPO_PATH", None)
+        saved_conf = os.environ.get("WORKBENCH_CONF")
+        os.environ["WORKBENCH_CONF"] = str(d0 / "no-such.conf")
         try:
             got = mod.memory_bank_root()
             check(
@@ -390,16 +395,16 @@ def self_test():
             )
 
             override = d0 / "override"
-            os.environ["MEMORY_BANK_ROOT"] = str(override)
+            os.environ["REPO_PATH"] = str(override)
             got = mod.memory_bank_root()
             check(
                 got == override,
-                "resolver: expected the $MEMORY_BANK_ROOT override (%s), "
+                "resolver: expected the REPO_PATH override (%s), "
                 "got %s" % (override, got),
             )
-            os.environ.pop("MEMORY_BANK_ROOT", None)
+            os.environ.pop("REPO_PATH", None)
 
-            mod.__file__ = str(d0 / "nowhere" / "script.py")
+            mod._invoked_script = lambda: d0 / "nowhere" / "script.py"
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 got = mod.memory_bank_root()
@@ -422,10 +427,11 @@ def self_test():
             except RuntimeError:
                 pass
         finally:
-            if saved_env is None:
-                os.environ.pop("MEMORY_BANK_ROOT", None)
-            else:
-                os.environ["MEMORY_BANK_ROOT"] = saved_env
+            for key, val in (("REPO_PATH", saved_env), ("WORKBENCH_CONF", saved_conf)):
+                if val is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = val
 
         # ---- check 1: the configured interpreter literal ----
         d1 = base / "one"
