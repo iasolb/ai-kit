@@ -90,7 +90,7 @@ ARCHIVE = {
 #
 # LONGEST EXTENSION FIRST, and this is not cosmetic. Python's alternation takes
 # the FIRST branch that matches, so with `json` before `jsonl` the token
-# `reference/sky/knowledge.jsonl` matched as `...knowledge.json`, resolved to no
+# `reference/notes/rows.jsonl` matched as `...rows.json`, resolved to no
 # tracked file, and the real file was reported as litter nobody points at.
 # Found 2026-09-07 by running the tool against a file created the same hour.
 # The trailing (?![A-Za-z0-9]) is the real guard: it makes a partial extension
@@ -362,9 +362,9 @@ def _self_test() -> int:
 
         # A shorter extension must never swallow a longer one. `json` before
         # `jsonl` in the alternation made a real 23 KB file read as litter.
-        found = TOKEN.findall("see reference/sky/knowledge.jsonl here")
+        found = TOKEN.findall("see reference/notes/rows.jsonl here")
         check(
-            found == ["reference/sky/knowledge.jsonl"],
+            found == ["reference/notes/rows.jsonl"],
             f"a .jsonl path is matched whole, not truncated to .json (got {found})",
         )
         check(

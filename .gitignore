@@ -9,6 +9,6 @@ state/
 # Per-lane git worktrees, created by tools/lane.* and tools/go.py.
 worktrees/
 
-# ~18 MB of Blackbaud OpenAPI specs, refetched by ai-memory-bank/tools/sky.py.
-# Vendor output, regenerable in one command, so it is a cache and not a record.
+# A vendor API spec cache that a private tool writes beside its repo.
+# Regenerable in one command, so it is a cache and not a record.
 sky-specs/
