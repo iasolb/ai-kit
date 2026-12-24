@@ -12,8 +12,8 @@ hooks/agents-in-flight.sh runs this at Stop and blocks the stop while it exits 3
 
 WHICH REPOS. The OPENCODE_AGENT_REPOS setting (comma-separated owner/name, in
 the environment or ~/.claude/workbench.conf via machinelib), plus every repo
-with a running issue job in the jobs store when this checkout has
-tools/jobsync.py. A configured list alone missed two repos with agents running
+with a running issue job in the jobs store when the machine declares one
+(MEMDB_URL or MEMDB_URL_REF). A configured list alone missed two repos with agents running
 (2026-10-25), which is why the store is asked too. No repos at all is COULD NOT
 ASK, never quiet.
 
@@ -44,16 +44,15 @@ def configured_repos() -> list[str]:
 
 def repos_with_open_jobs() -> list[str]:
     """Repos of every running issue job, from the store (tools/issue-job.py writes
-    the row before the issue). A checkout with no tools/jobsync.py has no store
-    to ask, which is an empty list. Raises RuntimeError when a store exists but
+    the row before the issue). A machine that declares no store has none to ask,
+    which is an empty list. Raises RuntimeError when a store is declared but
     cannot be asked: unknown, never empty."""
     sys.path.insert(0, HERE)
-    try:
-        import jobsync
-    except ModuleNotFoundError:
-        return []
+    import memdb
 
-    rc, rows, err = jobsync._ask(
+    if not memdb.store_declared():
+        return []
+    rc, rows, err = memdb.ask(
         "SELECT order_path FROM jobs WHERE status = 'running' "
         "AND order_path LIKE 'https://github.com/%/issues/%'"
     )
