@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Send one request to a configured workbench service.
 
-ORDER_DOOR_URL selects the service endpoint and defaults to
-http://localhost/order. ORDER_TOKEN supplies the bearer credential. If the
-token is absent, the tool checks ~/.config/workbench/order-token. The endpoint
-and token are configuration, not embedded account or network details.
+Settings (environment first, then workbench.conf): ORDER_DOOR_URL, the
+endpoint (default http://localhost/order); ORDER_TOKEN, the credential; and
+ORDER_TOKEN_FILE, read when ORDER_TOKEN is unset (default
+state/secrets/order-ingest-token beside the memory bank).
 
     python door.py view
     python door.py status
@@ -31,8 +31,14 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DOOR_URL = os.environ.get("ORDER_DOOR_URL", "http://localhost/order")
-TOKEN_FILE = Path.home() / ".config" / "workbench" / "order-token"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machinelib  # noqa: E402
+
+DOOR_URL = machinelib._optional_setting("ORDER_DOOR_URL") or "http://localhost/order"
+TOKEN_FILE = Path(
+    machinelib._optional_setting("ORDER_TOKEN_FILE")
+    or machinelib.state_dir() / "secrets" / "order-ingest-token"
+).expanduser()
 VERBS = ("view", "status", "start", "log", "queue", "mail", "mail-status")
 
 

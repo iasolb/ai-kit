@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""agents-in-flight.py: is any configured GitHub agent still working, or awaiting review?
+"""agents-in-flight.py: is any GitHub opencode agent still working, or waiting on a review?
 
-    OPENCODE_AGENT_REPOS=owner/repository python tools/agents-in-flight.py
-    # exit 0 nothing in flight, 3 work in flight, 4 could not ask
+    python tools/agents-in-flight.py              # exit 0 nothing in flight, 3 work in flight, 4 could not ask
+    python tools/agents-in-flight.py --repos      # the repos it would ask, and stop
     python tools/agents-in-flight.py --self-test
 
-Set OPENCODE_AGENT_REPOS to a comma-separated list of owner/repository slugs
-before use. The list has no default because each user must select the repositories
-they want checked. An unset or empty list is reported as COULD NOT ASK.
+WHY (2026-10-23: "why are you ending turn so early we need a hook to make you
+watch these agents work"). Once GitHub agents are the executor, nothing stops a
+session ending its turn while an agent runs or an agent PR sits unreviewed.
+hooks/agents-in-flight.sh runs this at Stop and blocks the stop while it exits 3.
 
-The tool asks GitHub every time; nothing is cached. A repository GitHub cannot
-answer for is reported as COULD NOT ASK (exit 4), never as quiet.
+WHICH REPOS. The OPENCODE_AGENT_REPOS setting (comma-separated owner/name, in
+the environment or ~/.claude/workbench.conf via machinelib), plus every repo
+with a running issue job in the jobs store when this checkout has
+tools/jobsync.py. A configured list alone missed two repos with agents running
+(2026-10-25), which is why the store is asked too. No repos at all is COULD NOT
+ASK, never quiet.
+
+It asks GitHub, the owner of the answer, every time; nothing is cached. A repo
+gh cannot answer for is reported as COULD NOT ASK (exit 4), never as quiet.
 """
 
 from __future__ import annotations
@@ -21,12 +29,48 @@ import os
 import subprocess
 import sys
 
-REPOS = tuple(
-    repo.strip()
-    for repo in os.environ.get("OPENCODE_AGENT_REPOS", "").split(",")
-    if repo.strip()
-)
+HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT_BRANCH = "opencode/"
+
+
+def configured_repos() -> list[str]:
+    """OPENCODE_AGENT_REPOS: the environment, then the machine's config file."""
+    sys.path.insert(0, HERE)
+    import machinelib
+
+    raw = machinelib._optional_setting("OPENCODE_AGENT_REPOS")
+    return [r.strip() for r in raw.split(",") if r.strip()]
+
+
+def repos_with_open_jobs() -> list[str]:
+    """Repos of every running issue job, from the store (tools/issue-job.py writes
+    the row before the issue). A checkout with no tools/jobsync.py has no store
+    to ask, which is an empty list. Raises RuntimeError when a store exists but
+    cannot be asked: unknown, never empty."""
+    sys.path.insert(0, HERE)
+    try:
+        import jobsync
+    except ModuleNotFoundError:
+        return []
+
+    rc, rows, err = jobsync._ask(
+        "SELECT order_path FROM jobs WHERE status = 'running' "
+        "AND order_path LIKE 'https://github.com/%/issues/%'"
+    )
+    if rc != 0:
+        raise RuntimeError(f"the store did not answer: {err}")
+    return [u.split("/")[3] + "/" + u.split("/")[4] for (u,) in rows]
+
+
+def all_repos() -> tuple[list[str], list[str]]:
+    """Configured repos plus every repo with a running issue job; the second
+    item names a failure."""
+    repos = configured_repos()
+    try:
+        extra = repos_with_open_jobs()
+    except Exception as exc:
+        return repos, [f"the jobs store: {exc}"]
+    return list(dict.fromkeys([*repos, *extra])), []
 
 
 def gh_json(args: list[str]):
@@ -48,16 +92,33 @@ def running(runs: list[dict]) -> list[str]:
 
 
 def agent_prs(prs: list[dict]) -> list[str]:
+    """Agent PRs still owed a review. An APPROVED one is reviewed and waits on a
+    merge, which a session may not be allowed to make, so it must not block the
+    stop forever (2026-12-07: a reviewed, green PR blocked every turn end while
+    it waited on the owner's merge)."""
     return [
-        p["url"] for p in prs if str(p.get("headRefName", "")).startswith(AGENT_BRANCH)
+        p["url"]
+        for p in prs
+        if str(p.get("headRefName", "")).startswith(AGENT_BRANCH)
+        and p.get("reviewDecision") != "APPROVED"
     ]
 
 
-def check(repos=REPOS, ask=gh_json) -> tuple[list[str], list[str]]:
-    """(lines describing work in flight, repos that could not be asked)."""
+def awaiting_merge(prs: list[dict]) -> list[str]:
+    return [
+        p["url"]
+        for p in prs
+        if str(p.get("headRefName", "")).startswith(AGENT_BRANCH)
+        and p.get("reviewDecision") == "APPROVED"
+    ]
+
+
+def check(repos, ask=gh_json) -> tuple[list[str], list[str], list[str]]:
+    """(lines describing work in flight, repos that could not be asked,
+    approved agent PRs waiting on a merge: reported, never blocking)."""
     if not repos:
-        return [], ["OPENCODE_AGENT_REPOS is not configured"]
-    lines, unasked = [], []
+        return [], ["no repos: set OPENCODE_AGENT_REPOS"], []
+    lines, unasked, waiting = [], [], []
     for repo in repos:
         try:
             runs = ask(
@@ -83,7 +144,7 @@ def check(repos=REPOS, ask=gh_json) -> tuple[list[str], list[str]]:
                     "--state",
                     "open",
                     "--json",
-                    "url,headRefName",
+                    "url,headRefName,reviewDecision",
                 ]
             )
         except (RuntimeError, json.JSONDecodeError, FileNotFoundError) as exc:
@@ -94,10 +155,15 @@ def check(repos=REPOS, ask=gh_json) -> tuple[list[str], list[str]]:
             for u in running(runs)
         ]
         lines += [
-            f"PR TO REVIEW    {u}  (review the diff and its checks, then merge or send it back with /oc)"
+            f"PR TO REVIEW    {u}  (review the diff and its checks; good: gh pr review --approve, "
+            f"then merge if you can; not good: send it back with /oc)"
             for u in agent_prs(prs)
         ]
-    return lines, unasked
+        waiting += [
+            f"AWAITING MERGE  {u}  (approved; tell the owner it needs their merge)"
+            for u in awaiting_merge(prs)
+        ]
+    return lines, unasked, waiting
 
 
 def self_test() -> int:
@@ -108,15 +174,28 @@ def self_test() -> int:
         bad += not cond
         print(("PASS  " if cond else "FAIL  ") + what)
 
-    # Representative `gh ... --json` output shapes.
+    # Shapes copied from real `gh ... --json` output, 2026-10-23.
     runs = [
         {"status": "completed", "url": "u/1"},
         {"status": "in_progress", "url": "u/2"},
         {"status": "queued", "url": "u/3"},
     ]
     prs = [
-        {"url": "p/126", "headRefName": "opencode/issue125-20261023"},
-        {"url": "p/132", "headRefName": "dependabot/pip/pytest-cov"},
+        {
+            "url": "p/126",
+            "headRefName": "opencode/issue125-20261023",
+            "reviewDecision": "",
+        },
+        {
+            "url": "p/132",
+            "headRefName": "dependabot/pip/pytest-cov",
+            "reviewDecision": "",
+        },
+        {
+            "url": "p/164",
+            "headRefName": "opencode/issue160-20261207",
+            "reviewDecision": "APPROVED",
+        },
     ]
     want(
         running(runs) == ["u/2", "u/3"],
@@ -124,34 +203,40 @@ def self_test() -> int:
     )
     want(
         agent_prs(prs) == ["p/126"],
-        "only an opencode/ branch is an agent PR; dependabot is not",
+        "only an unapproved opencode/ branch is owed a review; dependabot is not",
     )
+    want(awaiting_merge(prs) == ["p/164"], "an approved agent PR waits on a merge")
 
     def fake(args):
         return runs if args[0] == "run" else prs
 
-    lines, unasked = check(("a/b",), fake)
+    lines, unasked, waiting = check(("a/b",), fake)
     want(
         len(lines) == 3 and not unasked,
-        "check reports two runs and one PR for one repo",
+        "check reports two runs and one PR to review for one repo",
+    )
+    want(
+        len(waiting) == 1 and "p/164" in waiting[0],
+        "the approved PR is reported, outside the blocking lines",
     )
 
     def quiet(args):
         return []
 
     want(
-        check(("a/b",), quiet) == ([], []),
+        check(("a/b",), quiet) == ([], [], []),
         "nothing in flight is an empty answer, not an error",
     )
+    _, unasked, _ = check((), quiet)
     want(
-        check((), quiet) == ([], ["OPENCODE_AGENT_REPOS is not configured"]),
-        "an unconfigured repository list is COULD NOT ASK, never quiet",
+        len(unasked) == 1 and "OPENCODE_AGENT_REPOS" in unasked[0],
+        "no repos at all is COULD NOT ASK, naming the setting, never quiet",
     )
 
     def broken(args):
         raise RuntimeError("HTTP 401")
 
-    lines, unasked = check(("a/b",), broken)
+    lines, unasked, _ = check(("a/b",), broken)
     want(
         lines == [] and unasked and "a/b" in unasked[0],
         "a repo gh cannot answer for is COULD NOT ASK, never silence",
@@ -163,10 +248,19 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--self-test", action="store_true")
-    if ap.parse_args().self_test:
+    ap.add_argument(
+        "--repos", action="store_true", help="print the repos it would ask, and stop"
+    )
+    a = ap.parse_args()
+    if a.self_test:
         return self_test()
-    lines, unasked = check()
-    for line in lines:
+    repos, store_fail = all_repos()
+    if a.repos:
+        print("\n".join(store_fail + repos))
+        return 4 if store_fail else 0
+    lines, unasked, waiting = check(repos)
+    unasked = store_fail + unasked
+    for line in lines + waiting:
         print(line)
     for u in unasked:
         print(f"COULD NOT ASK   {u}")
