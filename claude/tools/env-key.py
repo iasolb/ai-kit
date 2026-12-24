@@ -356,7 +356,7 @@ def _self_test() -> int:
             encoding="utf-8",
         )
         local = proj / ".env"
-        src = "mac:/home/someone/projects/census-env/.env"
+        src = "mac:/srv/work/projects/census-env/.env"
 
         def do(
             key: str = "CENSUS_API_KEY",
@@ -475,7 +475,7 @@ def _self_test() -> int:
         want("and accepted once it is ignored", do(into=repo / ".env") == 0)
         want("no refused run ever reached the remote", len(calls) == n + 1)
 
-        cmd = find_command("CENSUS_API_KEY", "mac", "/home/someone/Documents")
+        cmd = find_command("CENSUS_API_KEY", "mac", "/srv/work/Documents")
         # Red-proven 2026-10-17 by dropping the quotes: this one fails.
         want(
             "find single-quotes the include glob, so zsh on the Mac cannot expand it",
@@ -488,7 +488,7 @@ def _self_test() -> int:
             "and sends the remote command as ONE argument, so Git's ssh keeps the quotes",
             len(cmd) == 7
             and cmd[-1]
-            == "grep -rlsIw '--include=.env*' -e CENSUS_API_KEY /home/someone/Documents",
+            == "grep -rlsIw '--include=.env*' -e CENSUS_API_KEY /srv/work/Documents",
         )
         want("find lists names only (grep -l)", " -rlsIw " in cmd[-1])
 
@@ -497,15 +497,12 @@ def _self_test() -> int:
 
         want(
             "find prints the names grep returned and exits 0",
-            quiet(
-                lambda: find("K", "mac:/home/someone", ssh(0, "/home/someone/a/.env\n"))
-            )
-            == 0
-            and "/home/someone/a/.env" in printed[-1],
+            quiet(lambda: find("K", "mac:/srv/work", ssh(0, "/srv/work/a/.env\n"))) == 0
+            and "/srv/work/a/.env" in printed[-1],
         )
         want(
             "no match exits 3",
-            quiet(lambda: find("K", "mac:/home/someone", ssh(1, ""))) == 3,
+            quiet(lambda: find("K", "mac:/srv/work", ssh(1, ""))) == 3,
         )
         # The live run's real stderr, 2026-10-17. Exit 1 like a no-match, so it
         # was reported as "no file"; red-proven by dropping the stderr check.
@@ -529,12 +526,12 @@ def _self_test() -> int:
             quiet(lambda: find("K", "pc:/u", ssh(0, ""))) == 2,
         )
         # The live run's real argument, 2026-10-17: Git Bash's rewrite of a bare
-        # `--under /home/someone/...`. Refused, never searched.
+        # `--under /srv/work/...`. Refused, never searched.
         want(
             "a path Git Bash rewrote is refused before anything runs",
             quiet(
                 lambda: find(
-                    "K", "C:/Program Files/Git/home/someone/Documents", ssh(0, "x")
+                    "K", "C:/Program Files/Git/srv/work/Documents", ssh(0, "x")
                 )
             )
             == 2,
