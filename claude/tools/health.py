@@ -44,9 +44,10 @@ THE WRITE IS UPSERT. One row per (measured_on, metric); running twice on one
 day updates rather than duplicates (db/005_health.sql). The tool writes nothing
 outside the health table.
 
-A WRITE NEEDS AN OWNER. HEALTH_STORE_OWNER must name the checkout being
-measured (or --url be given), else the card prints and nothing is written:
-MEMDB_URL says where a store is, never whose (store_write_refusal).
+A WRITE NEEDS AN OWNER. HEALTH_STORE_OWNER (environment, then
+workbench.conf) must name the checkout being measured (or --url be given),
+else the card prints and nothing is written: MEMDB_URL says where a store is,
+never whose (store_write_refusal).
 
 Exit codes: 0 measured and written, 1 measured but the store refused the
 write, 3 the store could not be reached (the card still prints), 4 this
@@ -74,16 +75,18 @@ from pathlib import Path
 import machinelib
 import memdb
 
-PROD_REPO = machinelib.memory_bank_root()
+# Settings (environment, then workbench.conf): HEALTH_REPO, the checkout this
+# measures when it is not this machine's memory bank (one machine can measure
+# another's); SETTINGS_LOCAL, the settings file whose approvals are counted.
+PROD_REPO = Path(
+    machinelib._optional_setting("HEALTH_REPO") or machinelib.memory_bank_root()
+)
 REPO = Path(os.path.abspath(__file__)).parent.parent
 TOOLS = Path(os.path.abspath(__file__)).parent
-# Override SETTINGS_LOCAL to inspect a settings file outside the default
-# ~/.claude/settings.local.json location.
-SETTINGS_LOCAL = (
-    Path(os.environ["SETTINGS_LOCAL"])
-    if os.environ.get("SETTINGS_LOCAL")
-    else Path.home() / ".claude" / "settings.local.json"
-)
+SETTINGS_LOCAL = Path(
+    machinelib._optional_setting("SETTINGS_LOCAL")
+    or Path.home() / ".claude" / "settings.local.json"
+).expanduser()
 MACHINE_BRANCHES = ("windows", "mac")
 
 DEFAULT_TOOL_TIMEOUT = 300
@@ -107,7 +110,7 @@ AUTOMATED_RE = re.compile(r"^state: .*\(auto[,)]", re.I)
 _SUBPROCESS_RE = re.compile(r"subprocess\.(run|Popen|check_output)|os\.popen")
 _STDOUT_RE = re.compile(r"\.stdout")
 _REGEX_RE = re.compile(r"\bre\.(search|match|findall|finditer)\(")
-_ROOT_LITERAL_RE = re.compile(r"Documents[\\/]ai[\\/]memory-bank")
+_ROOT_LITERAL_RE = re.compile(r"Documents[\\/]ai[\\/](?:ai-)?memory-bank")
 _ROOT_DERIVE_RE = re.compile(
     r"parent\.parent(?!\.parent)|parents\[1\]|"
     r"dirname\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\)"
@@ -651,7 +654,7 @@ def regression_text(spec, value, prev):
 
 
 def action_for(spec, r, reg, prev):
-    """The specific next action for a metric below A- or regressed. the owner decides."""
+    """The specific next action for a metric below A- or regressed. The owner decides."""
     v = r["value"]
     if spec["id"] == "always_loaded_bytes":
         return (
@@ -699,7 +702,7 @@ def action_for(spec, r, reg, prev):
         )
     if spec["id"] == "driver_failures":
         return (
-            "unclassified rate is %.1f%%: run tools/classify-refusals.py to sort the cause."
+            "unclassified rate is %.1f%%: sort the causes in automation/driver-errors.csv."
             % (v or 0)
         )
     if spec["id"] == "re_cut_orders":
@@ -806,6 +809,8 @@ def store_write_refusal(root: Path, env=os.environ, explicit_url: bool = False):
     if explicit_url:
         return None
     owner = env.get(OWNER_VAR, "").strip()
+    if not owner and env is os.environ:
+        owner = machinelib._optional_setting(OWNER_VAR).strip()
     if not owner:
         return (
             "%s is not set, so nothing says this store belongs to %s. Set it to that "

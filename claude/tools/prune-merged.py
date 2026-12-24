@@ -3,8 +3,11 @@
 
 By default this is a dry run. Squash-merged branches are recognized by patch
 equivalence, unique commits are preserved, and archive/ branches are retained.
-Additional protected branch names can be set with PRUNE_PROTECTED_BRANCHES or
-one or more --protect-branch options.
+Protected besides main, master and the default: every machine branch
+(MACHINE_BRANCH and SYNC_BRANCHES, which sit even with main most of the time,
+so 'merged' says nothing about whether they are dead), PRUNE_PROTECTED_BRANCHES
+(comma-separated), and each --protect-branch. Settings are read from the
+environment, then workbench.conf. Only origin's branches are ever deleted.
 
     python tools/prune-merged.py ~/dev/project
     python tools/prune-merged.py ~/dev/project --unmerged
@@ -20,6 +23,17 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machinelib  # noqa: E402
+
+
+def configured_protected() -> set[str]:
+    """Branch names the settings protect: machine branches plus extras."""
+    names = set()
+    for key in ("MACHINE_BRANCH", "SYNC_BRANCHES", "PRUNE_PROTECTED_BRANCHES"):
+        names.update(n.strip() for n in machinelib._optional_setting(key).split(","))
+    return {n for n in names if n}
 
 
 def git(args: list[str], repo: Path) -> tuple[int, str, str]:
@@ -204,6 +218,11 @@ def self_test() -> int:
             _run(["git", "branch", branch, "main"], clone)
             _run(["git", "push", "-q", "origin", branch], clone)
         _run(["git", "remote", "set-head", "origin", "main"], clone)
+        # A SECOND REMOTE lists its refs beside origin's; they are never
+        # origin's to delete (a live sweep once tried `push origin --delete
+        # <other>/<branch>`).
+        _run(["git", "remote", "add", "other", str(origin)], clone)
+        _run(["git", "fetch", "-q", "other"], clone)
 
         ok, report = prune_repo(clone, False, {"maintenance"})
         text = "\n".join(report)
@@ -217,6 +236,7 @@ def self_test() -> int:
             and "archive/old" not in text,
             "unique, configured protected, and archive branches are retained",
         )
+        want("other/" not in text, "a second remote's branches are never listed")
         ok, report = unmerged_report(clone)
         want(
             ok and any("open-work has 1 unique commit(s)" in line for line in report),
@@ -260,11 +280,7 @@ def main(argv=None) -> int:
         return self_test()
     if not args.repos:
         parser.error("give one or more repository paths")
-    protected = {
-        name.strip()
-        for name in os.environ.get("PRUNE_PROTECTED_BRANCHES", "").split(",")
-        if name.strip()
-    }
+    protected = configured_protected()
     protected.update(args.protect_branch)
     result = 0
     for name in args.repos:
