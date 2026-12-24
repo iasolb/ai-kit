@@ -12,8 +12,8 @@ updating it repeatable through one command.
 
 The default repository path comes from REPO_PATH in
 ~/.claude/workbench.conf. Set WORKBENCH_CONF to use a different config file.
-Optional sibling branches are configured as a comma-separated list in
-SYNC_PIN_SIBLING_BRANCHES; when unset, no sibling branches are published.
+Optional sibling branches are a comma-separated SYNC_PIN_SIBLING_BRANCHES, in
+the environment or the same workbench.conf; when unset, none are published.
 
 A submodule records ONE COMMIT. This command reconciles the repository before
 updating that recorded pointer, so the superproject never records an unpushed
@@ -144,9 +144,8 @@ def publish_siblings(repo: Path, dry_run: bool) -> bool:
     branch = run(
         ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"]
     ).stdout.strip()
-    targets = [
-        b.strip() for b in os.environ.get(SIBLINGS_ENV, "").split(",") if b.strip()
-    ]
+    declared = os.environ.get(SIBLINGS_ENV) or conf_get(SIBLINGS_ENV) or ""
+    targets = [b.strip() for b in declared.split(",") if b.strip()]
     if not targets:
         print(
             f"--- publish: branch {branch!r} has no declared sibling, "
