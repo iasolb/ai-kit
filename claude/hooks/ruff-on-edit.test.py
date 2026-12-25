@@ -28,7 +28,10 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RUFF_TOML = (HERE.parent / "ruff.toml").read_text(encoding="utf-8")
+# The nearest ruff.toml above this folder (the repo root).
+RUFF_TOML = next(
+    p / "ruff.toml" for p in HERE.parents if (p / "ruff.toml").is_file()
+).read_text(encoding="utf-8")
 MESSY = "import os\nimport sys\nx=1\nprint( x , sys.argv )\n"
 FORMATTED = "import os\nimport sys\n\nx = 1\nprint(x, sys.argv)\n"
 
