@@ -34,6 +34,10 @@ IP_RE = re.compile(rf"(?<![\w.]){OCTET}(?:\.{OCTET}){{3}}(?![\w.])")
 IPV6_CANDIDATE = re.compile(
     r"(?<![\w:])\[?([A-Fa-f0-9:]{2,})(?:%[A-Za-z0-9_.-]+)?\]?(?![\w:])"
 )
+_DOCUMENTATION_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")
+)
 _HOME_USER = r"[A-Za-z0-9._-]+"
 _PLACEHOLDER_USER = (
     r"(?!(?i:alice|bob|someone|x|user|username|you|me|example|name|shared|public)"
@@ -63,14 +67,26 @@ def personal_pattern(path: Path, words: tuple[str, ...] | None = None) -> str | 
         return "unreadable source"
     if EMAIL_RE.search(text):
         return "email-shaped value"
-    if IP_RE.search(text):
+    for match in IP_RE.finditer(text):
+        try:
+            address = ipaddress.ip_address(match.group(0))
+        except ValueError:
+            return "IP-address-shaped value"
+        if address.is_loopback or address.is_unspecified:
+            continue
+        if any(address in network for network in _DOCUMENTATION_NETWORKS):
+            continue
         return "IP-address-shaped value"
     for match in IPV6_CANDIDATE.finditer(text):
         try:
-            if ipaddress.ip_address(match.group(1)).version == 6:
-                return "IP-address-shaped value"
+            parsed = ipaddress.ip_address(match.group(1))
         except ValueError:
             continue
+        if parsed.version != 6:
+            continue
+        if parsed.is_loopback or parsed.is_unspecified:
+            continue
+        return "IP-address-shaped value"
     if HOME_PATH_RE.search(text):
         return "home-folder path"
     blocked = blocked_words() if words is None else words
@@ -145,7 +161,7 @@ def self_test() -> int:
             "a missing source is refused",
         )
         dirty = tools / "dirty.py"
-        sample_ip = ".".join(("192", "0", "2", "4"))
+        sample_ip = ".".join(("192", "168", "1", "4"))
         dirty.write_text(f"VALUE = {sample_ip!r}\n", encoding="utf-8")
         want(
             personal_pattern(dirty) == "IP-address-shaped value",
@@ -156,6 +172,41 @@ def self_test() -> int:
         want(
             personal_pattern(dirty) == "IP-address-shaped value",
             "an IPv6-address pattern is detected",
+        )
+        dirty.write_text('VALUE = "http://127.0.0.1:5678"\n', encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "a loopback URL is not detected",
+        )
+        dirty.write_text('VALUE = "0.0.0.0"\n', encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "an unspecified address is not detected",
+        )
+        dirty.write_text('VALUE = "192.0.2.10"\n', encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "a documentation-range address is not detected",
+        )
+        dirty.write_text('VALUE = "http://[::1]:8080"\n', encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "a loopback IPv6 URL is not detected",
+        )
+        private_ip = ".".join(("10", "0", "0", "186"))
+        dirty.write_text(f"VALUE = {private_ip!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty) == "IP-address-shaped value",
+            "a private IP-address pattern is detected",
+        )
+        loopback_ip = ".".join(("127", "0", "0", "1"))
+        other_private_ip = ".".join(("192", "168", "1", "20"))
+        dirty.write_text(
+            f"VALUE = ({loopback_ip!r}, {other_private_ip!r})\n", encoding="utf-8"
+        )
+        want(
+            personal_pattern(dirty) == "IP-address-shaped value",
+            "a private address alongside a loopback address is detected",
         )
         address = "person" + chr(64) + "example" + "." + "invalid"
         dirty.write_text(f"VALUE = {address!r}\n", encoding="utf-8")
