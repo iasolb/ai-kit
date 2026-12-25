@@ -23,7 +23,9 @@ rules CLAUDE.md lists ("- `rules/...md`: trigger") are linked the same way,
 into this repo only: they never go into ~/.claude/rules, which auto-loads.
 So is every opencode rule in ai-kit `opencode/rules/opencode/`, onto this
 repo's `rules/opencode/`. TOOLS (2026-12-23): every name in this repo's
-`tools/.gitignore` is ai-kit's `claude/tools/<name>`, linked the same way.
+`tools/.gitignore` is ai-kit's `claude/tools/<name>`, linked the same way;
+hooks are linked the same way from `hooks/.gitignore` to ai-kit
+`claude/hooks/<name>`.
 
 Exit: 0 right (or made right), 1 wrong or a real file in the way, 2 no
 CLAUDE.md to read the imports from, or a rule missing with ai-kit not found.
@@ -78,15 +80,16 @@ def opencode_rules(kit: Path | None) -> list[str]:
     return sorted(f"rules/opencode/{p.name}" for p in d.glob("*.md"))
 
 
-def linked_tools(repo: Path) -> list[str]:
-    """The tools this repo takes from ai-kit, as `tools/<name>`. The names in
-    `tools/.gitignore` are the declaration: one file both lists the links and
-    keeps them out of git. Blank lines and `#` comments are skipped."""
-    f = repo / "tools" / ".gitignore"
+def linked_files(repo: Path, folder: str) -> list[str]:
+    """The files this repo takes from ai-kit, as `<folder>/<name>`. Serves
+    both `tools` and `hooks`: the names in `<folder>/.gitignore` are the
+    declaration: one file both lists the links and keeps them out of git.
+    Blank lines and `#` comments are skipped."""
+    f = repo / folder / ".gitignore"
     if not f.is_file():
         return []
     names = (ln.strip() for ln in f.read_text(encoding="utf-8").splitlines())
-    return sorted(f"tools/{n}" for n in names if n and not n.startswith("#"))
+    return sorted(f"{folder}/{n}" for n in names if n and not n.startswith("#"))
 
 
 def _same_file(a: Path, b: Path) -> bool:
@@ -304,8 +307,9 @@ def run(repo: Path, target: Path, do_apply: bool, kit: Path | None = None) -> in
         print(f"claude-rules-link: no CLAUDE.md in {repo}, so no import list to follow")
         return 2
     rules = want + [r for r in on_demand(repo) + opencode_rules(kit) if r not in want]
-    tools = linked_tools(repo)
-    public = rules + tools
+    tools = linked_files(repo, "tools")
+    hooks = linked_files(repo, "hooks")
+    public = rules + tools + hooks
     if kit is None and any(not (repo / w).exists() for w in public):
         print(
             "claude-rules-link: ai-kit not found and a listed rule is missing "
@@ -337,6 +341,7 @@ def run(repo: Path, target: Path, do_apply: bool, kit: Path | None = None) -> in
         f"claude-rules-link: {target} holds exactly the {len(want)} imported "
         f"rule file(s), as links; {len(rules)} listed rule(s) match ai-kit"
         + (f"; {len(tools)} linked tool(s)" if tools else "")
+        + (f"; {len(hooks)} linked hook(s)" if hooks else "")
     )
     return 0
 
@@ -538,9 +543,17 @@ def self_test() -> int:
         (repo / "tools" / ".gitignore").write_text(
             "# linked from ai-kit\npub.py\n\n", encoding="utf-8"
         )
+        (kit / "claude" / "hooks").mkdir(parents=True)
+        (kit / "claude" / "hooks" / "pub.sh").write_text("echo 1\n", "utf-8")
+        (repo / "hooks").mkdir(exist_ok=True)
+        (repo / "hooks" / ".gitignore").write_text("pub.sh\n", encoding="utf-8")
         want_(
             "the tools/.gitignore names are the linked tools",
-            linked_tools(repo) == ["tools/pub.py"],
+            linked_files(repo, "tools") == ["tools/pub.py"],
+        )
+        want_(
+            "the hooks/.gitignore names are the public hooks",
+            linked_files(repo, "hooks") == ["hooks/pub.sh"],
         )
         want_(
             "a declared public tool not yet linked is wrong",
@@ -553,6 +566,13 @@ def self_test() -> int:
             tool.is_file()
             and Path(os.path.realpath(tool))
             == Path(os.path.realpath(kit / "claude" / "tools" / "pub.py")),
+        )
+        hook = repo / "hooks" / "pub.sh"
+        want_(
+            "the bank's hooks/<name> is ai-kit's claude/hooks/<name>",
+            hook.is_file()
+            and Path(os.path.realpath(hook))
+            == Path(os.path.realpath(kit / "claude" / "hooks" / "pub.sh")),
         )
         (kit / "claude" / "rules" / "shared" / "pub.md").unlink()
         local.unlink()
