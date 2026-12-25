@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-69 tools, 64 with a self-test.
+73 tools, 68 with a self-test.
 
 ## Audits and surveys
 
@@ -20,6 +20,8 @@ regression.
 |---|---|---|
 | `audit-config.py` | Deterministic config-review audit. Zero model calls, stdlib only. | yes |
 | `audit-framework.py` | Deterministic framework audit. Zero model calls, stdlib only. | yes |
+| `audit-staleness.py` | flag queue claims the repository already contradicts. | yes |
+| `audit-weekly.py` | Deterministic weekly-review audit. Zero model calls, stdlib only. | yes |
 
 ## Gates and checkers
 
@@ -44,7 +46,9 @@ regression.
 | `agents-in-flight.py` | is any GitHub opencode agent still working, or waiting on a review? | yes |
 | `ask.py` | Ask the cheap model a question about some files, through n8n. | yes |
 | `branch-litter.py` | tools/branch-litter.py | yes |
+| `brief.py` | gather everything a session needs to start, once, on demand. | yes |
 | `claude-rules-link.py` | Make ~/.claude/rules hold exactly the always-loaded rule files, as links. | yes |
+| `close-turn.py` | mechanical end of a turn. Reports the judgement half. | yes |
 | `conf-keys.py` | Report configuration keys read by hooks but missing from the config file. | yes |
 | `corrections.py` | review typed owner messages and identify likely corrections. | yes |
 | `cost-guard.py` | is it safe to start work right now? | yes |
