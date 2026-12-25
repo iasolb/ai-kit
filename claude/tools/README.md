@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-74 tools, 69 with a self-test.
+77 tools, 72 with a self-test.
 
 ## Audits and surveys
 
@@ -47,9 +47,11 @@ regression.
 | `ask.py` | Ask the cheap model a question about some files, through n8n. | yes |
 | `branch-litter.py` | tools/branch-litter.py | yes |
 | `brief.py` | gather everything a session needs to start, once, on demand. | yes |
+| `claude-prompts-link.py` | Make ~/.claude/<kind> hold one link per prompt file, public and private. | yes |
 | `claude-rules-link.py` | Make ~/.claude/rules hold exactly the always-loaded rule files, as links. | yes |
 | `close-turn.py` | mechanical end of a turn. Reports the judgement half. | yes |
 | `conf-keys.py` | Report configuration keys read by hooks but missing from the config file. | yes |
+| `copilot-usage.py` | Reports an account's real Copilot meter from GitHub's billing API, or fails loudly. | yes |
 | `corrections.py` | review typed owner messages and identify likely corrections. | yes |
 | `cost-guard.py` | is it safe to start work right now? | yes |
 | `dead-code-check.py` | Find code that exists, gets quoted as a capability, and never runs. | yes |
@@ -96,6 +98,7 @@ regression.
 | `ship.py` | gate, branch, commit, push, open the pull request, merge, report. | yes |
 | `sieve.py` | drop what we will not read again, continuously, not in archaeology sessions. | yes |
 | `spec-from-verified.py` | Write an order's Deliverable FROM the files a session already verified. | yes |
+| `ssh-registry.py` | device + location alias registry with a dry-run path resolver. | yes |
 | `stash-triage.py` | report what each one holds and whether it already sits in HEAD. | yes |
 | `state.py` | one-line binary answers for repository and lint state. | yes |
 | `store-export.py` | write the store's REFERENCE DATA back into db/ as migrations. | yes |
