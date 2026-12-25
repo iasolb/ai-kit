@@ -1,50 +1,71 @@
-"""Deny shell commands that no configured permission rule covers.
+"""Refuse a shell command that no allow entry covers, before it becomes a dialog.
 
-Called from a pre-tool hook with a JSON payload on stdin. Unmatched commands
-are refused with a rewrite hint; matched commands are left to normal policy.
-Errors fail open so malformed hook input cannot prevent a session from starting.
+The owner, 2026-10-25: "stop doing this and guardrail it" and "I keep getting the
+permission prompts we have a pretty defined flow - make sure it will work".
+shell-form-guard refuses known-bad FORMS, one rule per past prompt, so any
+command nobody allowlisted (a new script, a guessed path) still reached them as a
+dialog. This checks the command against the allow list itself: unmatched means
+DENY with a rewrite instruction, so the session does the work, not the owner.
 
---corpus <prompt-log> <transcript.jsonl...> compares past prompts with the
-configured rules and reports false blocks and missed prompts.
+DECLARED SCOPE, enumerated:
+  reads   : stdin (the PreToolUse payload); the four settings files in
+            settings_files(); in --corpus mode, the transcripts and the prompt
+            log named on the command line.
+  writes  : NOTHING.
+  decides : "deny" only. It can never allow, approve or suppress a prompt; a
+            matched command gets no opinion and the normal rules apply.
+FAIL-OPEN: any error prints nothing and exits 0.
 
-(2026-10-25: repeated permission prompts motivated this guard.)
+Called from shell-form-guard.ps1 after its form rules pass.
+--corpus <prompts.tsv> <jsonl...> replays past commands and reports false
+blocks (ran silent, would be refused) and catches (prompted, would be refused).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 TOOLS = ("Bash", "PowerShell")
+
+# Commands Claude Code runs without a rule, measured by --corpus on 2026-10-25:
+# each ran silent in past sessions with no allow entry covering it. A first word
+# here is never refused. Grow it only from corpus false blocks, never by guess.
+# The file verbs are what acceptEdits mode (settings.json defaultMode) runs
+# silently. Classes the corpus showed as "silent" but that DID prompt the owner
+# (a script or exe by absolute path: docker-heal.ps1 on 2026-10-25,
+# agents-in-flight.sh on 2026-10-23) stay refused: the prompt log misses rows.
 FREE_FIRST_WORDS = {
     "Bash": {"rm", "rmdir", "mkdir", "touch", "mv", "cp", "sleep"},
     "PowerShell": {"set-location", "stop-process", "start-sleep", "sleep"},
 }
-REDIRECT = re.compile(r"\s+(\d?>>?|&>|\d>&\d)\s*(\S+)?(?=\s|$)")
 
 
 def settings_files(cwd: str | None) -> list[Path]:
     home = Path.home() / ".claude"
-    paths = [home / "settings.json", home / "settings.local.json"]
+    files = [home / "settings.json", home / "settings.local.json"]
     if cwd:
-        project = Path(cwd) / ".claude"
-        paths.extend((project / "settings.json", project / "settings.local.json"))
-    return paths
+        files += [
+            Path(cwd) / ".claude" / "settings.json",
+            Path(cwd) / ".claude" / "settings.local.json",
+        ]
+    return files
 
 
 def load_rules(cwd: str | None) -> dict[str, dict[str, list[str]]]:
-    rules = {tool: {kind: [] for kind in ("allow", "deny", "ask")} for tool in TOOLS}
-    for path in settings_files(cwd):
+    rules: dict[str, dict[str, list[str]]] = {
+        t: {"allow": [], "deny": [], "ask": []} for t in TOOLS
+    }
+    for f in settings_files(cwd):
         try:
-            permissions = json.loads(path.read_text(encoding="utf-8")).get(
-                "permissions", {}
-            )
+            perms = json.loads(f.read_text(encoding="utf-8")).get("permissions", {})
         except (OSError, ValueError):
             continue
-        for kind in rules[TOOLS[0]]:
-            for entry in permissions.get(kind, []) or []:
+        for kind in ("allow", "deny", "ask"):
+            for entry in perms.get(kind, []) or []:
                 for tool in TOOLS:
                     if entry == tool:
                         rules[tool][kind].append("*")
@@ -53,82 +74,82 @@ def load_rules(cwd: str | None) -> dict[str, dict[str, list[str]]]:
     return rules
 
 
-def _glob(pattern: str, command: str) -> bool:
-    expression = ".*".join(re.escape(part) for part in pattern.split("*"))
-    return re.fullmatch(expression, command, flags=re.DOTALL) is not None
+def _glob(pattern: str, cmd: str) -> bool:
+    rx = ".*".join(re.escape(p) for p in pattern.split("*"))
+    return re.fullmatch(rx, cmd, flags=re.DOTALL) is not None
 
 
-def rule_matches(pattern: str, command: str) -> bool:
+def rule_matches(pattern: str, cmd: str) -> bool:
     if pattern == "*":
         return True
     if pattern.endswith(":*"):
         prefix = pattern[:-2]
-        return command == prefix or _glob(prefix + "*", command)
+        return cmd == prefix or _glob(prefix + "*", cmd)
     if "*" in pattern:
-        if pattern.endswith(" *") and _glob(pattern[:-2], command):
+        if pattern.endswith(" *") and _glob(pattern[:-2], cmd):
             return True
-        return _glob(pattern, command)
-    return command == pattern
+        return _glob(pattern, cmd)
+    return cmd == pattern
 
 
-def split_segments(command: str) -> list[str]:
-    """Split shell segments outside quotes; compound forms are checked too."""
-    segments, current, quote, index = [], [], None, 0
-    while index < len(command):
-        char = command[index]
+def split_segments(cmd: str) -> list[str]:
+    """Split on | && || ; outside quotes. shell-form-guard refuses chains, so
+    in practice this splits pipes."""
+    segs, cur, quote, i = [], [], None, 0
+    while i < len(cmd):
+        c = cmd[i]
         if quote:
-            current.append(char)
-            if char == "\\" and quote == '"' and index + 1 < len(command):
-                current.append(command[index + 1])
-                index += 2
+            cur.append(c)
+            if c == "\\" and quote == '"' and i + 1 < len(cmd):
+                cur.append(cmd[i + 1])
+                i += 2
                 continue
-            if char == quote:
+            if c == quote:
                 quote = None
-        elif char in "\"'":
-            quote = char
-            current.append(char)
-        elif char in "|;&":
-            pair = command[index : index + 2]
-            if pair in ("||", "&&"):
-                index += 1
-            elif char == "&" and (
-                (index + 1 < len(command) and command[index + 1] == ">")
-                or (index > 0 and command[index - 1] in "<>")
+        elif c in "\"'":
+            quote = c
+            cur.append(c)
+        elif c in "|;&":
+            two = cmd[i : i + 2]
+            if two in ("||", "&&"):
+                i += 1
+            elif c == "&" and (
+                i + 1 < len(cmd) and cmd[i + 1] == ">" or i > 0 and cmd[i - 1] in "<>"
             ):
-                current.append(char)
-                index += 1
+                cur.append(c)
+                i += 1
                 continue
-            elif char == "&":
-                current.append(char)
-                index += 1
+            elif c == "&":
+                cur.append(c)
+                i += 1
                 continue
-            segments.append("".join(current))
-            current = []
+            segs.append("".join(cur))
+            cur = []
         else:
-            current.append(char)
-        index += 1
-    segments.append("".join(current))
-    return [segment.strip() for segment in segments if segment.strip()]
+            cur.append(c)
+        i += 1
+    segs.append("".join(cur))
+    return [s.strip() for s in segs if s.strip()]
 
 
-def unmatched_segments(tool: str, command: str, rules) -> list[str]:
+REDIRECT = re.compile(r"\s+(\d?>>?|&>|\d>&\d)\s*(\S+)?(?=\s|$)")
+
+
+def unmatched_segments(tool: str, cmd: str, rules) -> list[str]:
     allow, deny, ask = rules[tool]["allow"], rules[tool]["deny"], rules[tool]["ask"]
     missing = []
-    for segment in split_segments(command.strip()):
-        segment = REDIRECT.sub("", segment).strip()
-        words = segment.split()
-        first = words[0] if words else ""
+    for seg in split_segments(cmd.strip()):
+        seg = REDIRECT.sub("", seg).strip()
+        first = seg.split()[0] if seg.split() else ""
         if first == "cd" or first.lower() in FREE_FIRST_WORDS[tool]:
             continue
-        if (
-            tool == "PowerShell"
-            and segment[:1] in "'\""
-            and segment[-1:] == segment[:1]
-        ):
+        # A PowerShell segment that is only a string literal is a value fed to
+        # the next segment, not a command.
+        if tool == "PowerShell" and seg[:1] in "'\"" and seg[-1:] == seg[:1]:
             continue
-        if any(rule_matches(rule, segment) for rule in allow + deny + ask):
+        if any(rule_matches(p, seg) for p in allow + deny + ask):
             continue
-        missing.append(segment)
+        missing.append(seg)
     return missing
 
 
@@ -136,23 +157,28 @@ def hook() -> None:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
         tool = payload.get("tool_name", "")
-        command = (payload.get("tool_input") or {}).get("command", "")
-        if tool not in TOOLS or not command.strip():
+        cmd = (payload.get("tool_input") or {}).get("command", "")
+        if tool not in TOOLS or not cmd.strip():
             return
         rules = load_rules(payload.get("cwd"))
-        missing = unmatched_segments(tool, command, rules)
+        missing = unmatched_segments(tool, cmd, rules)
         if not missing:
             return
         other = "Bash" if tool == "PowerShell" else "PowerShell"
-        if not unmatched_segments(other, command, rules):
+        if not unmatched_segments(other, cmd, rules):
             missing = [
-                part + f" (this command is allowed on {other})" for part in missing
+                m
+                + f" (THE SAME COMMAND IS ALLOWED ON THE {other.upper()} TOOL: run it there)"
+                for m in missing
             ]
         reason = (
-            "BLOCKED by allowlist-guard: no permission rule covers "
-            + " AND ".join(repr(part[:160]) for part in missing)
-            + ". Rewrite it using a configured command form. If no configured form "
-            "can do the work, report the exact command to the permission-list maintainer."
+            "BLOCKED by allowlist-guard: NO ALLOW ENTRY COVERS "
+            + " AND ".join(repr(m[:160]) for m in missing)
+            + ", so it would stop and ask the owner. Do NOT retry it and do NOT ask them. Rewrite it into a form the allow list "
+            "already covers (docs/command-forms.md and the machine table; a script under tools/ runs through the "
+            "absolute Python313 interpreter, which is allowed with any arguments on the Bash tool). If no allowed form "
+            "can do it, append one line to reports/personas/fast-lane/INBOX.md naming the exact command, and carry on "
+            "with other work."
         )
         print(
             json.dumps(
@@ -169,58 +195,53 @@ def hook() -> None:
         return
 
 
-def corpus(prompt_log: str, transcripts: list[str]) -> int:
+def corpus(tsv: str, transcripts: list[str]) -> int:
     prompted = set()
-    for line in (
-        Path(prompt_log).read_text(encoding="utf-8", errors="replace").splitlines()
-    ):
+    for line in Path(tsv).read_text(encoding="utf-8", errors="replace").splitlines():
         parts = line.split("\t")
+        # count, first seen, last seen, match kind, tool, input
         if len(parts) >= 6 and parts[4] in TOOLS:
             prompted.add((parts[4], parts[5].strip()))
-    rules = load_rules(str(Path.cwd()))
-    uses, blocked = {}, set()
-    for transcript in transcripts:
-        for raw in (
-            Path(transcript).read_text(encoding="utf-8", errors="replace").splitlines()
-        ):
+    rules = load_rules(os.getcwd())
+    uses, blocked_by_hook = {}, set()
+    for t in transcripts:
+        for raw in Path(t).read_text(encoding="utf-8", errors="replace").splitlines():
             try:
-                message = json.loads(raw).get("message") or {}
+                msg = json.loads(raw).get("message") or {}
             except ValueError:
                 continue
-            content = message.get("content")
+            content = msg.get("content")
             if not isinstance(content, list):
                 continue
             for item in content:
                 if not isinstance(item, dict):
                     continue
                 if item.get("type") == "tool_use" and item.get("name") in TOOLS:
-                    command = (item.get("input") or {}).get("command", "")
-                    if command:
-                        uses[item["id"]] = (item["name"], command.strip())
+                    cmd = (item.get("input") or {}).get("command", "")
+                    if cmd:
+                        uses[item["id"]] = (item["name"], cmd.strip())
                 elif item.get("type") == "tool_result":
                     text = json.dumps(item.get("content"))
                     if "hook error" in text or "BLOCKED by" in text:
-                        blocked.add(item.get("tool_use_id"))
+                        blocked_by_hook.add(item.get("tool_use_id"))
     seen, false_blocks, catches, misses = set(), [], [], []
-    for uid, (tool, command) in uses.items():
-        if uid in blocked or (tool, command) in seen:
+    for uid, (tool, cmd) in uses.items():
+        if uid in blocked_by_hook or (tool, cmd) in seen:
             continue
-        seen.add((tool, command))
-        refused = bool(unmatched_segments(tool, command, rules))
-        if (tool, command) in prompted:
-            (catches if refused else misses).append((tool, command))
+        seen.add((tool, cmd))
+        refused = bool(unmatched_segments(tool, cmd, rules))
+        if (tool, cmd) in prompted:
+            (catches if refused else misses).append((tool, cmd))
         elif refused:
-            false_blocks.append(
-                (tool, command, unmatched_segments(tool, command, rules))
-            )
+            false_blocks.append((tool, cmd, unmatched_segments(tool, cmd, rules)))
     print(
         f"commands {len(seen)}  prompted {len(catches) + len(misses)}  caught {len(catches)}  "
         f"missed {len(misses)}  false_blocks {len(false_blocks)}"
     )
-    for tool, _command, segments in false_blocks:
-        print(f"FALSE\t{tool}\t{segments[0][:140]}")
-    for tool, command in misses:
-        print(f"MISS\t{tool}\t{command[:140]}")
+    for tool, cmd, segs in false_blocks:  # noqa: B007
+        print(f"FALSE\t{tool}\t{segs[0][:140]}")
+    for tool, cmd in misses:
+        print(f"MISS\t{tool}\t{cmd[:140]}")
     return 0
 
 

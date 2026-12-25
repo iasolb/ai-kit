@@ -40,8 +40,8 @@ _DOCUMENTATION_NETWORKS = tuple(
 )
 _HOME_USER = r"[A-Za-z0-9._-]+"
 _PLACEHOLDER_USER = (
-    r"(?!(?i:alice|bob|someone|x|user|username|you|me|example|name|shared|public)"
-    r"(?![A-Za-z0-9._-]))"
+    r"(?!(?i:alice|bob|someone|x|user|username|you|me|example|name|shared|public"
+    r"|\.+)(?![A-Za-z0-9._-]))"
 )
 HOME_PATH_RE = re.compile(
     rf"(?:[A-Za-z]:[\\/]+Users[\\/]+|/[a-z]/Users/|/(?:Users|home)/)"
@@ -253,6 +253,18 @@ def self_test() -> int:
         want(
             personal_pattern(dirty, words=()) is None,
             "a placeholder home-folder path is not detected",
+        )
+        dotted_path = "C:\\Users\\" + "...\\AppData /c/Users/" + ".../x"
+        dirty.write_text(f"VALUE = {dotted_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "an elided home-folder path (Users/...) is not detected",
+        )
+        dotted_name = "/Users/" + "...carol/dev"
+        dirty.write_text(f"VALUE = {dotted_name!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "a name that merely starts with dots is still detected",
         )
         template_path = "/Users/" + "<name>/dev"
         dirty.write_text(f"VALUE = {template_path!r}\n", encoding="utf-8")

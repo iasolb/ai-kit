@@ -1,55 +1,34 @@
-# Restart the Docker engine if needed and bring up a configured Compose project.
+# Brings the automation service back when session-start-sync finds it down.
+# Launched detached by session-start-sync.ps1 step 4c, so the hook never waits.
 #
-# Configuration:
-#   WORKBENCH_COMPOSE_FILE  defaults to ~/.config/claude-workbench/compose.yml
-#   WORKBENCH_HEAL_LOG      defaults to ~/.local/state/claude-workbench/docker-heal.log
-# The Compose file should describe the service this hook is responsible for.
+# A4, 2026-10-25: Docker Desktop was running but its engine answered every call
+# with HTTP 500 (the docker-desktop WSL distro was Stopped), so n8n had been dead
+# for three days. The old hook only printed "check docker ps" and a session fixed
+# it by hand. This script is that fix: start or restart the engine, then bring
+# the n8n compose project up. Result lands in state/docker-heal.log.
 
 $ErrorActionPreference = 'Continue'
-$configRoot = Join-Path $HOME '.config\claude-workbench'
-$stateRoot = Join-Path $HOME '.local\state\claude-workbench'
-$compose = if ($env:WORKBENCH_COMPOSE_FILE) {
-    $env:WORKBENCH_COMPOSE_FILE
-} else {
-    Join-Path $configRoot 'compose.yml'
-}
-$log = if ($env:WORKBENCH_HEAL_LOG) {
-    $env:WORKBENCH_HEAL_LOG
-} else {
-    Join-Path $stateRoot 'docker-heal.log'
-}
+$repo    = Split-Path -Parent $PSScriptRoot
+$compose = Join-Path (Split-Path -Parent $repo) 'n8n\compose.yml'
+$log     = Join-Path (Split-Path -Parent $repo) 'state\docker-heal.log'
 
-$logParent = Split-Path -Parent $log
-if ($logParent) { New-Item -ItemType Directory -Force -Path $logParent | Out-Null }
-
-function Note($message) {
-    "$((Get-Date).ToString('s')) $message" | Out-File -FilePath $log -Append -Encoding utf8
-}
-
-if (-not (Test-Path -Path $compose -PathType Leaf)) {
-    Note "FAILED: Compose file not found at $compose"
-    exit 2
+function Note($msg) {
+    "$((Get-Date).ToString('s')) $msg" | Out-File -FilePath $log -Append -Encoding utf8
 }
 
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
     if (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue) {
-        Note 'engine not answering with Docker Desktop running: restarting it'
+        Note 'engine not answering with Docker Desktop running: docker desktop restart'
         docker desktop restart *> $null
     } else {
-        Note 'Docker Desktop not running: starting it'
+        Note 'Docker Desktop not running: docker desktop start'
         docker desktop start *> $null
     }
     docker info *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Note 'FAILED: Docker engine still not answering'
-        exit 1
-    }
+    if ($LASTEXITCODE -ne 0) { Note 'FAILED: engine still not answering'; exit 1 }
 }
 
 docker compose -f $compose up -d *> $null
-if ($LASTEXITCODE -ne 0) {
-    Note "FAILED: Compose up on $compose"
-    exit 1
-}
-Note "OK: Docker engine and Compose project are up at $compose"
+if ($LASTEXITCODE -ne 0) { Note "FAILED: compose up on $compose"; exit 1 }
+Note "OK: engine up, compose up on $compose"
