@@ -1424,6 +1424,13 @@ def check_user_rules_autoload(root: str, claude_dir=None):
     target = Path(claude_dir or Path.home() / ".claude") / "rules"
     if not (target.exists() or target.is_symlink()):
         return []
+    # The folder is filled for the CLAUDE.md the machine loads. When that is
+    # another repo's (ai-kit beside a private layer), its own lint checks it.
+    loaded = target.parent / "CLAUDE.md"
+    if loaded.exists() and os.path.realpath(loaded) != os.path.realpath(
+        os.path.join(root, "CLAUDE.md")
+    ):
+        return []
     tool = os.path.join(root, "tools", "claude-rules-link.py")
     if not os.path.isfile(tool):
         return []
@@ -2393,6 +2400,25 @@ def self_test():
         )
         check(
             "user rules: only the imported files, as links, is clean",
+            check_user_rules_autoload(ur_root, ur_home) == [],
+        )
+        # A stray rule is an error while this repo's CLAUDE.md is the one
+        # loaded, and none of its business when another repo's is.
+        mk("rules/shared/stray.md", "s", ur_home)
+        os.symlink(
+            os.path.join(ur_root, "CLAUDE.md"), os.path.join(ur_home, "CLAUDE.md")
+        )
+        check(
+            "user rules: a stray rule is an error when this CLAUDE.md is loaded",
+            any(
+                v.check == "budget-user-rules"
+                for v in check_user_rules_autoload(ur_root, ur_home)
+            ),
+        )
+        os.unlink(os.path.join(ur_home, "CLAUDE.md"))
+        mk("CLAUDE.md", "# another repo's layer\n", ur_home)
+        check(
+            "user rules: skipped when the machine loads another repo's CLAUDE.md",
             check_user_rules_autoload(ur_root, ur_home) == [],
         )
 
