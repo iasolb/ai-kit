@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-73 tools, 68 with a self-test.
+74 tools, 69 with a self-test.
 
 ## Audits and surveys
 
@@ -68,6 +68,7 @@ regression.
 | `issue-job.py` | a job becomes a store row, then a GitHub issue, then an agent's work. | yes |
 | `jsonc-equivalence.py` | Compare an active JSONC config with its preserved original. | yes |
 | `kpi.py` | one command that computes the six health measures. | yes |
+| `lint.py` | catches config/doc failure classes | yes |
 | `litter-check.py` | find files that were meant to be temporary and outlived it. | yes |
 | `log-to-store.py` | a prose log becomes one row per finding. | yes |
 | `machinelib.py` | one home for the three machine facts the tools need. | yes |
