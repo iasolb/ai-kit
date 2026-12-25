@@ -152,6 +152,33 @@ def tracked(repo: Path, rels: list[str]) -> list[str]:
     ]
 
 
+def untracked_lists(repo: Path) -> list[str]:
+    """Each `<folder>/.gitignore` link list git does not track. A path commit
+    skips a new file, so the files it lists left git while the list stayed
+    behind, and a pull elsewhere had neither (measured 2026-12-25 on hooks).
+    Not a git repo: nothing to check."""
+    out = []
+    for folder in ("tools", "hooks"):
+        rel = f"{folder}/.gitignore"
+        if not linked_files(repo, folder):
+            continue
+        try:
+            known = subprocess.run(
+                ["git", "-C", str(repo), "ls-files", "--", rel],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return []
+        if not known:
+            out.append(
+                f"{rel} lists links but git does not track it, so a pull "
+                f"elsewhere gets no list; run: git -C {repo} add {rel}"
+            )
+    return out
+
+
 def apply_public(repo: Path, kit: Path | None, want: list[str]) -> list[str]:
     """Link each public rule into this repo. Returns what it could not fix."""
     notes = []
@@ -324,6 +351,7 @@ def run(repo: Path, target: Path, do_apply: bool, kit: Path | None = None) -> in
         + problems(repo, target, want)
         + (
             tracked(repo, [r for r in public if not is_source(repo, kit, r)])
+            + untracked_lists(repo)
             if kit is not None
             else []
         )
@@ -555,6 +583,14 @@ def self_test() -> int:
             "the hooks/.gitignore names are the public hooks",
             linked_files(repo, "hooks") == ["hooks/pub.sh"],
         )
+        want_(
+            "a link list git does not track is wrong, for tools and hooks",
+            len(untracked_lists(repo)) == 2,
+        )
+        subprocess.run(
+            [*git, "add", "tools/.gitignore", "hooks/.gitignore"], check=True
+        )
+        want_("tracked, the lists are right", untracked_lists(repo) == [])
         want_(
             "a declared public tool not yet linked is wrong",
             run(repo, target, False, kit) == 1,
