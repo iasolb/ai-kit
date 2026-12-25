@@ -35,13 +35,28 @@ $memoryLink = Join-Path $HOME ".claude\projects\$projectKey\memory"
 $expected = Join-Path $repo 'memory'
 $item = Get-Item $memoryLink -Force -ErrorAction SilentlyContinue
 if (-not $item) {
-    Write-Output "[workbench] DOCTOR: no memory link at $memoryLink, memory writes are landing nowhere. Recreate it: cmd /c mklink /J `"$memoryLink`" `"$expected`""
+    # Self-heal: nothing to lose when the path is absent, so link it here.
+    New-Item -ItemType Directory -Force -Path (Split-Path $memoryLink) | Out-Null
+    try {
+        New-Item -ItemType Junction -Path $memoryLink -Target $expected -ErrorAction Stop | Out-Null
+        Write-Output "[workbench] DOCTOR: memory link was missing at $memoryLink; created it (junction to $expected)."
+    } catch {
+        Write-Output "[workbench] DOCTOR: no memory link at $memoryLink and creating it failed: $($_.Exception.Message). Run on the PowerShell tool: New-Item -ItemType Junction -Path `"$memoryLink`" -Target `"$expected`""
+    }
 } elseif (-not $item.LinkType) {
-    Write-Output "[workbench] DOCTOR: $memoryLink is a real directory, not a link into the repo, so memories are not syncing. Merge its contents into $expected, then replace it with a junction (mklink /J)."
+    # The app pre-creates an empty memory folder for a new project; an empty one
+    # holds nothing to merge, so swap it for the junction.
+    if (-not (Get-ChildItem $memoryLink -Force -ErrorAction SilentlyContinue)) {
+        Remove-Item $memoryLink -Force
+        New-Item -ItemType Junction -Path $memoryLink -Target $expected | Out-Null
+        Write-Output "[workbench] DOCTOR: $memoryLink was an empty real folder; replaced it with a junction to $expected."
+    } else {
+        Write-Output "[workbench] DOCTOR: $memoryLink is a real directory with files, not a link into the repo, so memories are not syncing. Merge its contents into $expected, then on the PowerShell tool: Remove-Item `"$memoryLink`" -Recurse, then New-Item -ItemType Junction -Path `"$memoryLink`" -Target `"$expected`""
+    }
 } else {
     $target = @($item.Target)[0]
     if ($target -ne $expected) {
-        Write-Output "[workbench] DOCTOR: memory link points at $target, expected $expected. Re-point it: cmd /c rmdir `"$memoryLink`" && cmd /c mklink /J `"$memoryLink`" `"$expected`""
+        Write-Output "[workbench] DOCTOR: memory link points at $target, expected $expected. Re-point it on the PowerShell tool, one call each: Remove-Item `"$memoryLink`", then New-Item -ItemType Junction -Path `"$memoryLink`" -Target `"$expected`""
     }
 }
 
@@ -258,6 +273,16 @@ try {
     $resp = Invoke-WebRequest -Uri "$n8nUrl/webhook/session-checklist" `
             -TimeoutSec 4 -UseBasicParsing -ErrorAction Stop
     Write-Output "[workbench] automation service answering at $n8nUrl (HTTP $($resp.StatusCode))."
+    # A1, 2026-10-28: n8n keeps its own copy of the Zen key, and a rotation left
+    # it dead for six days. Re-sync it every session; the tool prints one line
+    # either way and refuses a key Zen rejects.
+    $py = $confValues['PYTHON_PATH']
+    $zenKeyTool = Join-Path $repo 'tools\n8n-zen-key.py'
+    if ($py -and (Test-Path -LiteralPath $py) -and (Test-Path -LiteralPath $zenKeyTool)) {
+        & $py $zenKeyTool sync
+    } else {
+        Write-Output "[workbench] n8n's Zen key NOT re-synced: no PYTHON_PATH in workbench.conf, or no tools\n8n-zen-key.py in $repo."
+    }
 } catch {
     $code = 000
     if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
@@ -265,18 +290,11 @@ try {
         Write-Output "[workbench] automation service answering at $n8nUrl (HTTP 404, so it is up but that workflow is missing)."
     } else {
         Write-Output "[workbench] AUTOMATION SERVICE NOT ANSWERING at $n8nUrl (HTTP $code). Every workflow is dead while this is down, including the driver-end ping and the queue tick, and the cheap tier is unavailable so work will silently route to an expensive one."
-        # A4, 2026-10-05: a session had to start Docker Desktop by hand after the
-        # PC woke. The hook starts it instead. Start-Process returns at once, so
-        # the hook never waits on the engine.
-        $dockerExe = 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
-        if (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue) {
-            Write-Output "[workbench] Docker Desktop IS running, so the fault is inside it: check docker ps for the n8n containers."
-        } elseif (Test-Path -LiteralPath $dockerExe) {
-            Start-Process -FilePath $dockerExe
-            Write-Output "[workbench] Docker Desktop was not running, so this hook STARTED it. The engine and n8n take about a minute; confirm with docker ps."
-        } else {
-            Write-Output "[workbench] Docker Desktop is not installed at $dockerExe, so nothing could start it."
-        }
+        # The owner, 2026-11-08: NEVER auto-start Docker. The auto-launch of
+        # docker-heal.ps1 restarted Docker Desktop (9 GB VM) under a running
+        # game and fought the owner when they closed it. Docker starts only
+        # when asked.
+        Write-Output "[workbench] Docker/n8n is off and stays off until the owner asks. To start it on request: hooks\docker-heal.ps1."
     }
 }
 
