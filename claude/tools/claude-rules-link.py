@@ -236,8 +236,30 @@ def _remove_link(path: Path) -> None:
         os.rmdir(path)
 
 
+def _foreign(link: Path, repo: Path) -> bool:
+    """True when `link` is live and points outside this repo's rules/.
+
+    ~/.claude/rules is one folder per machine, but any checkout's copy of this
+    tool can run against it. Running the public kit's copy (whose CLAUDE.md is
+    a template with no imports) once removed all four live rule links another
+    checkout had made (2026-12-24). A live link into someone else's rules/ is
+    that checkout's choice: left alone and reported, never undone. A dead link
+    is anyone's to clear."""
+    if not os.path.exists(link):
+        return False
+    raw = Path(os.readlink(link))
+    if not raw.is_absolute():
+        raw = link.parent / raw
+    try:
+        Path(os.path.abspath(raw)).relative_to(Path(os.path.abspath(repo / "rules")))
+    except ValueError:
+        return True
+    return False
+
+
 def apply(repo: Path, target: Path, want: list[str]) -> list[str]:
-    """Make `target` right. Returns what it could not fix (a real file)."""
+    """Make `target` right. Returns what it could not fix: a real file, or a
+    live link another checkout made."""
     rules = "rules/"
     if target.is_symlink():
         _remove_link(target)
@@ -248,7 +270,12 @@ def apply(repo: Path, target: Path, want: list[str]) -> list[str]:
         if rel in need:
             continue
         p = target / rel
-        if p.is_symlink():
+        if p.is_symlink() and _foreign(p, repo):
+            stuck.append(
+                f"{p} links into another checkout; left alone. Run that "
+                "checkout's tools/claude-rules-link.py instead"
+            )
+        elif p.is_symlink():
             _remove_link(p)
         else:
             stuck.append(
@@ -258,6 +285,9 @@ def apply(repo: Path, target: Path, want: list[str]) -> list[str]:
         link, src = target / rel, repo / rules / rel
         if link.is_symlink():
             if Path(os.path.realpath(link)) == Path(os.path.realpath(src)):
+                continue
+            if _foreign(link, repo):
+                stuck.append(f"{link} links into another checkout; left alone")
                 continue
             _remove_link(link)
         elif link.exists():
@@ -378,6 +408,21 @@ def self_test() -> int:
             "a real file in the way is refused and kept",
             run(repo, target, True) == 1 and (target / "shared" / "stray.md").is_file(),
         )
+        (target / "shared" / "stray.md").unlink()
+        other = td / "other" / "rules" / "shared" / "o.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("o", encoding="utf-8")
+        os.symlink(other, target / "shared" / "o.md")
+        os.symlink(td / "gone.md", target / "shared" / "dead.md")
+        want_(
+            "a live link into another checkout is refused and kept",
+            run(repo, target, True) == 1 and (target / "shared" / "o.md").is_symlink(),
+        )
+        want_(
+            "a dead link is cleared",
+            not (target / "shared" / "dead.md").is_symlink(),
+        )
+        (target / "shared" / "o.md").unlink()
 
     with tempfile.TemporaryDirectory() as t:
         td = Path(t)
