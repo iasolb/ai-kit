@@ -9,6 +9,8 @@ The target is --target, else PUBLIC_WORKBENCH; with neither, nothing is
 copied (there is no default checkout). The source is this file's tools
 directory. Email and IP-address patterns are
 refused before copying; review other project-specific information separately.
+PUBLISH_BLOCKED_WORDS is a comma-separated list of private words (names,
+logins, host names) that must never be published, read from config.
 
 (2026-10-21: per-tool review avoids an all-at-once publication.)
 """
@@ -32,9 +34,28 @@ IP_RE = re.compile(rf"(?<![\w.]){OCTET}(?:\.{OCTET}){{3}}(?![\w.])")
 IPV6_CANDIDATE = re.compile(
     r"(?<![\w:])\[?([A-Fa-f0-9:]{2,})(?:%[A-Za-z0-9_.-]+)?\]?(?![\w:])"
 )
+_HOME_USER = r"[A-Za-z0-9._-]+"
+_PLACEHOLDER_USER = (
+    r"(?!(?i:alice|bob|someone|x|user|username|you|me|example|name|shared|public)"
+    r"(?![A-Za-z0-9._-]))"
+)
+HOME_PATH_RE = re.compile(
+    rf"(?:[A-Za-z]:[\\/]+Users[\\/]+|/[a-z]/Users/|/(?:Users|home)/)"
+    rf"{_PLACEHOLDER_USER}{_HOME_USER}"
+)
 
 
-def personal_pattern(path: Path) -> str | None:
+def blocked_words() -> tuple[str, ...]:
+    """The private words in PUBLISH_BLOCKED_WORDS, comma-separated in config."""
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    import machinelib
+
+    raw = machinelib._optional_setting("PUBLISH_BLOCKED_WORDS")
+    return tuple(word.strip() for word in raw.split(",") if word.strip())
+
+
+def personal_pattern(path: Path, words: tuple[str, ...] | None = None) -> str | None:
     """Return a generic PII category when a source contains a known pattern."""
     try:
         text = path.read_text(encoding="utf-8")
@@ -50,6 +71,12 @@ def personal_pattern(path: Path) -> str | None:
                 return "IP-address-shaped value"
         except ValueError:
             continue
+    if HOME_PATH_RE.search(text):
+        return "home-folder path"
+    blocked = blocked_words() if words is None else words
+    for word in blocked:
+        if word and re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.IGNORECASE):
+            return "a word listed in PUBLISH_BLOCKED_WORDS"
     return None
 
 
@@ -139,6 +166,60 @@ def self_test() -> int:
         want(
             publish("dirty.py", target, tools=tools)[0] == 1,
             "a source with personal data is refused",
+        )
+        windows_path = "C:" + "/Users/" + "carol/AppData/x.exe"
+        dirty.write_text(f"VALUE = {windows_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "a Windows home-folder path is detected",
+        )
+        escaped_path = "C:" + "\\" * 2 + "Users" + "\\" * 2 + "carol" + "\\" * 2 + "x"
+        dirty.write_text(f"VALUE = {escaped_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "an escaped Windows home-folder path is detected",
+        )
+        git_bash_path = "/c/Users/" + "carol/x"
+        dirty.write_text(f"VALUE = {git_bash_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "a Git Bash home-folder path is detected",
+        )
+        mac_path = "/Users/" + "carol/dev"
+        dirty.write_text(f"VALUE = {mac_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "a macOS home-folder path is detected",
+        )
+        linux_path = "/home/" + "carol/bin"
+        dirty.write_text(f"VALUE = {linux_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) == "home-folder path",
+            "a Linux home-folder path is detected",
+        )
+        placeholder_path = "/home/" + "bob/fixture.txt"
+        dirty.write_text(f"VALUE = {placeholder_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "a placeholder home-folder path is not detected",
+        )
+        template_path = "/Users/" + "<name>/dev"
+        dirty.write_text(f"VALUE = {template_path!r}\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=()) is None,
+            "a template home-folder path is not detected",
+        )
+        dirty.write_text("# Carol said so\n", encoding="utf-8")
+        refusal = personal_pattern(dirty, words=("carol",))
+        want(
+            refusal == "a word listed in PUBLISH_BLOCKED_WORDS"
+            and "carol" not in refusal.lower(),
+            "a blocked word is detected without naming it",
+        )
+        dirty.write_text("caroline = 1\n", encoding="utf-8")
+        want(
+            personal_pattern(dirty, words=("carol",)) is None,
+            "a blocked word is detected only as a whole word",
         )
     for failure in failures:
         print(f"FAIL {failure}")
