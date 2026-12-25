@@ -12,7 +12,7 @@ The map is the fix, not the layout.
 `no self-test` is a finding, not a note: a missing check can hide a
 regression.
 
-77 tools, 72 with a self-test.
+79 tools, 74 with a self-test.
 
 ## Audits and surveys
 
@@ -32,6 +32,13 @@ regression.
 | `check-tool-contracts.py` | tools may not scrape each other's prose, and an | yes |
 | `check-workflows.py` | Publishability scan for n8n workflow JSON in automation/workflows/. | yes |
 
+## Cost and usage
+
+| tool | what it does | self-test |
+|---|---|---|
+| `usage-backfill.py` | Read session costs from opencode's SQLite database. | yes |
+| `usage.py` | one command that prints every executor's position. | yes |
+
 ## Syncing
 
 | tool | what it does | self-test |
@@ -45,6 +52,7 @@ regression.
 |---|---|---|
 | `agents-in-flight.py` | is any GitHub opencode agent still working, or waiting on a review? | yes |
 | `ask.py` | Ask the cheap model a question about some files, through n8n. | yes |
+| `attendedness.py` | The owner's touches per landed job, measured from transcripts. | yes |
 | `branch-litter.py` | tools/branch-litter.py | yes |
 | `brief.py` | gather everything a session needs to start, once, on demand. | yes |
 | `claude-prompts-link.py` | Make ~/.claude/<kind> hold one link per prompt file, public and private. | yes |
@@ -107,6 +115,5 @@ regression.
 | `toon.py` | encode and decode the framework's own storage format, losslessly. | yes |
 | `union-rows.py` | recover rows an append-only data file lost to a side-pick. | yes |
 | `unpublished-floor.py` | Fail when a private tools directory exceeds its allowed unpublished count. | yes |
-| `usage-backfill.py` | Read session costs from opencode's SQLite database. | yes |
 | `validate-agents.py` | Validate the public subagent definition files. | **no** |
 | `workbench.py` | Read this machine's workbench settings from its user configuration. | **no** |
