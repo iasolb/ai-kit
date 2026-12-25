@@ -5,8 +5,9 @@
     python tools/publish-tool.py example.py --target ~/dev/project --dry-run
     python tools/publish-tool.py --self-test
 
-The target defaults to PUBLIC_WORKBENCH, then ~/dev/claude-workbench. The
-source is this file's tools directory. Email and IP-address patterns are
+The target is --target, else PUBLIC_WORKBENCH; with neither, nothing is
+copied (there is no default checkout). The source is this file's tools
+directory. Email and IP-address patterns are
 refused before copying; review other project-specific information separately.
 
 (2026-10-21: per-tool review avoids an all-at-once publication.)
@@ -25,7 +26,6 @@ import tempfile
 from pathlib import Path
 
 TOOLS = Path(os.path.abspath(__file__)).parent
-DEFAULT_TARGET = Path.home() / "dev" / "claude-workbench"
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+[\x40][A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
 IP_RE = re.compile(rf"(?<![\w.]){OCTET}(?:\.{OCTET}){{3}}(?![\w.])")
@@ -152,7 +152,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--target",
         default=None,
-        help="public checkout (default: PUBLIC_WORKBENCH or ~/dev/claude-workbench)",
+        help="public checkout (default: PUBLIC_WORKBENCH; required when that is unset)",
     )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--self-test", action="store_true")
@@ -162,8 +162,13 @@ def main(argv=None) -> int:
     if not args.name:
         parser.error("name a Python tool or pass --self-test")
     configured = args.target or os.environ.get("PUBLIC_WORKBENCH")
-    target = Path(configured).expanduser() if configured else DEFAULT_TARGET
-    code, message = publish(args.name, target, args.dry_run)
+    if not configured:
+        print(
+            "no public checkout named: pass --target or set PUBLIC_WORKBENCH; nothing was copied",
+            file=sys.stderr,
+        )
+        return 2
+    code, message = publish(args.name, Path(configured).expanduser(), args.dry_run)
     print(message, file=sys.stderr if code else sys.stdout)
     return code
 
