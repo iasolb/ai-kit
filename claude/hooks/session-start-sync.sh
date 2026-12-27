@@ -322,7 +322,7 @@ if command -v curl >/dev/null 2>&1; then
             echo "[workbench] automation service answering at $N8N_URL (HTTP $N8N_CODE)."
             ;;
         *)
-            echo "[workbench] AUTOMATION SERVICE NOT ANSWERING at $N8N_URL (HTTP $N8N_CODE). Every workflow is dead while this is down, including the driver-end ping and the queue tick, and the cheap tier is unavailable so work will silently route to an expensive one. Fix: python tools/pc.py docker   then: python tools/pc.py status"
+            echo "[workbench] AUTOMATION SERVICE NOT ANSWERING at $N8N_URL (HTTP $N8N_CODE). Every workflow is dead while this is down, including the driver-end ping and the queue tick, and the cheap tier is unavailable so work will silently route to an expensive one. Fix it on the machine N8N_URL names. If that machine can sleep, point N8N_URL in workbench.conf at an always-on host instead."
             ;;
     esac
 fi

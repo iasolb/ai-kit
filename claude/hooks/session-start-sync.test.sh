@@ -120,8 +120,8 @@ if grep -q 'AUTOMATION SERVICE NOT ANSWERING' <<<"$OUT"; then
 else
     bad "a dead service was NOT reported: $OUT"
 fi
-if grep -q 'pc.py docker' <<<"$OUT"; then
-    ok "and the message carries the command that fixes it"
+if grep -q 'Fix it on the machine N8N_URL names' <<<"$OUT"; then
+    ok "and the message says where to fix it, never a fixed machine"
 else
     bad "no fix command in the warning"
 fi

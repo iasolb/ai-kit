@@ -289,7 +289,7 @@ try {
     if ($code -eq 404) {
         Write-Output "[workbench] automation service answering at $n8nUrl (HTTP 404, so it is up but that workflow is missing)."
     } else {
-        Write-Output "[workbench] AUTOMATION SERVICE NOT ANSWERING at $n8nUrl (HTTP $code). Every workflow is dead while this is down, including the driver-end ping and the queue tick, and the cheap tier is unavailable so work will silently route to an expensive one."
+        Write-Output "[workbench] AUTOMATION SERVICE NOT ANSWERING at $n8nUrl (HTTP $code). Every workflow is dead while this is down, including the driver-end ping and the queue tick, and the cheap tier is unavailable so work will silently route to an expensive one. Fix it on the machine N8N_URL names. If that machine can sleep, point N8N_URL in workbench.conf at an always-on host instead."
         # The owner, 2026-11-08: NEVER auto-start Docker. The auto-launch of
         # docker-heal.ps1 restarted Docker Desktop (9 GB VM) under a running
         # game and fought the owner when they closed it. Docker starts only
