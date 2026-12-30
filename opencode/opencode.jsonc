@@ -12,10 +12,12 @@
   // described it as free.
   //
   // THE DEFAULT IS A DATA DECISION FIRST: never a `-free` id that trains on
-  // your prompts. `small_model` is pinned too, because it writes session
-  // titles from your first message and otherwise picks the cheapest model.
-  "model": "opencode/gpt-5-nano",
-  "small_model": "opencode/gpt-5-nano",
+  // your prompts. This one does not (it keeps them 30 days; Zen docs,
+  // "Privacy", read 2026-12-30). `small_model` is pinned too, because it writes
+  // session titles from your first message and otherwise opencode picks a model
+  // itself: gpt-5.4-nano, a 403 per session where that is not enabled.
+  "model": "opencode/muse-ember-1.1-free",
+  "small_model": "opencode/muse-ember-1.1-free",
   // ONLY THE LISTED MODELS CAN BE SENT. `enabled_providers` drops every other
   // provider; `whitelist` hides every other model. `headerTimeout` (ms, default
   // 300000) makes a request that never starts fail in 90s instead of hanging 5
@@ -23,7 +25,8 @@
   "enabled_providers": ["opencode"],
   "provider": {
     "opencode": {
-      "whitelist": ["gpt-5-nano", "gpt-5.4-nano"],
+      // In order of use: free, then these two when it hits its limit.
+      "whitelist": ["muse-ember-1.1-free", "claude-haiku-5-5", "gpt-6-luna"],
       "options": { "headerTimeout": 90000 }
     }
   },
